@@ -1,6 +1,8 @@
 <Solution>
-  <Project Path="MBG.App/MBG.App.csproj" />
-  <Project Path="MBG.Core/MBG.Core.csproj" />
-  <Project Path="MBG.Engine/MBG.Engine.csproj" />
-  <Project Path="MBG.Game/MBG.Game.csproj" />
+  <Project Path="examples/MBG.Demo/MBG.Demo.csproj" />
+  <Project Path="src/MBG.App/MBG.App.csproj" />
+  <Project Path="src/MBG.Core/MBG.Core.csproj" />
+  <Project Path="src/MBG.Engine/MBG.Engine.csproj" />
+  <Project Path="src/MBG.Game/MBG.Game.csproj" />
+  <Project Path="tests/MBG.Core.Tests/MBG.Core.Tests.csproj" />
 </Solution>
