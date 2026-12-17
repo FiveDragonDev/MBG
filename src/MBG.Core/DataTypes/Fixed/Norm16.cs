@@ -91,7 +91,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromFixed32(in Fixed32 value)
+        public static Norm16 FromFixed32(Fixed32 value)
         {
             if (value.Raw < 0 || value.Raw > Fixed32.One.Raw)
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -101,7 +101,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromFixed64(in Fixed64 value)
+        public static Norm16 FromFixed64(Fixed64 value)
         {
             if (value.Raw < 0 || value.Raw > Fixed64.One.Raw)
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -137,7 +137,7 @@ namespace MBG.Core.DataTypes.Fixed
         #region Arithmetic
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 OneMinus(in Norm16 value) => new((ushort)~value.Bits);
+        public static Norm16 OneMinus(Norm16 value) => new((ushort)~value.Bits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 operator +(Norm16 left, Norm16 right)
@@ -260,14 +260,14 @@ namespace MBG.Core.DataTypes.Fixed
         public static explicit operator Norm16(in float value) => FromSingle(in value);
         public static explicit operator Norm16(in double value) => FromDouble(in value);
         public static explicit operator Norm16(in decimal value) => FromDecimal(in value);
-        public static explicit operator Norm16(in Fixed32 value) => FromFixed32(in value);
-        public static explicit operator Norm16(in Fixed64 value) => FromFixed64(in value);
+        public static explicit operator Norm16(Fixed32 value) => FromFixed32(value);
+        public static explicit operator Norm16(Fixed64 value) => FromFixed64(value);
 
-        public static explicit operator float(in Norm16 value) => value.ToSingle();
-        public static explicit operator double(in Norm16 value) => value.ToDouble();
-        public static explicit operator decimal(in Norm16 value) => value.ToDecimal();
-        public static explicit operator Fixed32(in Norm16 value) => value.ToFixed32();
-        public static explicit operator Fixed64(in Norm16 value) => value.ToFixed64();
+        public static explicit operator float(Norm16 value) => value.ToSingle();
+        public static explicit operator double(Norm16 value) => value.ToDouble();
+        public static explicit operator decimal(Norm16 value) => value.ToDecimal();
+        public static explicit operator Fixed32(Norm16 value) => value.ToFixed32();
+        public static explicit operator Fixed64(Norm16 value) => value.ToFixed64();
 
         #endregion
 

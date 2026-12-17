@@ -140,7 +140,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromFixed32(in Fixed32 value) => new(value.Raw << Fixed32.FractionalBits);
+        public static Fixed64 FromFixed32(Fixed32 value) => new(value.Raw << Fixed32.FractionalBits);
 
         #endregion
 
@@ -227,13 +227,13 @@ namespace MBG.Core.DataTypes.Fixed
         #region Checked arithmetic
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 AddChecked(in Fixed64 left, in Fixed64 right) => new(checked(left.Raw + right.Raw));
+        public static Fixed64 AddChecked(Fixed64 left, Fixed64 right) => new(checked(left.Raw + right.Raw));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 SubtractChecked(in Fixed64 left, in Fixed64 right) => new(checked(left.Raw - right.Raw));
+        public static Fixed64 SubtractChecked(Fixed64 left, Fixed64 right) => new(checked(left.Raw - right.Raw));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 MultiplyChecked(in Fixed64 left, in Fixed64 right)
+        public static Fixed64 MultiplyChecked(Fixed64 left, Fixed64 right)
         {
             Int128 result = ((Int128)left.Raw * right.Raw) >> FractionalBits;
 
@@ -241,7 +241,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 DivideChecked(in Fixed64 left, in Fixed64 right)
+        public static Fixed64 DivideChecked(Fixed64 left, Fixed64 right)
         {
             Int128 result = ((Int128)left.Raw << FractionalBits) / right.Raw;
 
@@ -299,11 +299,11 @@ namespace MBG.Core.DataTypes.Fixed
         public static explicit operator Fixed64(in double value) => FromDouble(in value);
         public static explicit operator Fixed64(in decimal value) => FromDecimal(in value);
 
-        public static explicit operator long(in Fixed64 value) => value.ToInt64();
-        public static explicit operator ulong(in Fixed64 value) => value.ToUInt64();
-        public static explicit operator float(in Fixed64 value) => value.ToSingle();
-        public static explicit operator double(in Fixed64 value) => value.ToDouble();
-        public static explicit operator decimal(in Fixed64 value) => value.ToDecimal();
+        public static explicit operator long(Fixed64 value) => value.ToInt64();
+        public static explicit operator ulong(Fixed64 value) => value.ToUInt64();
+        public static explicit operator float(Fixed64 value) => value.ToSingle();
+        public static explicit operator double(Fixed64 value) => value.ToDouble();
+        public static explicit operator decimal(Fixed64 value) => value.ToDecimal();
 
         #endregion
 

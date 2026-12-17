@@ -7,16 +7,16 @@ namespace MBG.Core.DataTypes.Fixed
         #region Fixed32
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Abs(in Fixed32 value) => value.Raw < 0 ? -value : value;
+        public static Fixed32 Abs(Fixed32 value) => value.Raw < 0 ? -value : value;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Min(in Fixed32 left, in Fixed32 right) => left.Raw < right.Raw ? left : right;
+        public static Fixed32 Min(Fixed32 left, Fixed32 right) => left.Raw < right.Raw ? left : right;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Max(in Fixed32 left, in Fixed32 right) => left.Raw > right.Raw ? left : right;
+        public static Fixed32 Max(Fixed32 left, Fixed32 right) => left.Raw > right.Raw ? left : right;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Clamp(in Fixed32 value, in Fixed32 min, in Fixed32 max)
+        public static Fixed32 Clamp(Fixed32 value, Fixed32 min, Fixed32 max)
         {
             if (min.Raw > max.Raw) throw new ArgumentException("min must be less than or equal to max.");
 
@@ -24,10 +24,10 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static int Sign(in Fixed32 value) => Math.Sign(value.Raw);
+        public static int Sign(Fixed32 value) => Math.Sign(value.Raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Floor(in Fixed32 value)
+        public static Fixed32 Floor(Fixed32 value)
         {
             int raw = value.Raw;
             int remainder = raw & (Fixed32.OneRaw - 1);
@@ -38,7 +38,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Ceiling(in Fixed32 value)
+        public static Fixed32 Ceiling(Fixed32 value)
         {
             int raw = value.Raw;
             int remainder = raw & (Fixed32.OneRaw - 1);
@@ -52,13 +52,13 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Truncate(in Fixed32 value) => new(value.Raw / Fixed32.OneRaw * Fixed32.OneRaw);
+        public static Fixed32 Truncate(Fixed32 value) => new(value.Raw / Fixed32.OneRaw * Fixed32.OneRaw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Fraction(in Fixed32 value) => new(value.Raw % Fixed32.OneRaw);
+        public static Fixed32 Fraction(Fixed32 value) => new(value.Raw % Fixed32.OneRaw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Round(in Fixed32 value)
+        public static Fixed32 Round(Fixed32 value)
         {
             int raw = value.Raw;
 
@@ -71,7 +71,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Lerp(in Fixed32 a, in Fixed32 b, in Fixed32 t)
+        public static Fixed32 Lerp(Fixed32 a, Fixed32 b, Fixed32 t)
         {
             long delta = (long)b.Raw - a.Raw;
 
@@ -79,7 +79,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 MoveTowards(in Fixed32 current, in Fixed32 target, in Fixed32 maxDelta)
+        public static Fixed32 MoveTowards(Fixed32 current, Fixed32 target, Fixed32 maxDelta)
         {
             if (maxDelta.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxDelta));
 
@@ -90,7 +90,7 @@ namespace MBG.Core.DataTypes.Fixed
             return new(current.Raw + (delta < 0 ? -maxDelta.Raw : maxDelta.Raw));
         }
 
-        public static Fixed32 Sqrt(in Fixed32 value)
+        public static Fixed32 Sqrt(Fixed32 value)
         {
             if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value.Raw == 0) return Fixed32.Zero;
@@ -117,16 +117,16 @@ namespace MBG.Core.DataTypes.Fixed
         #region Fixed64
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Abs(in Fixed64 value) => value.Raw < 0 ? -value : value;
+        public static Fixed64 Abs(Fixed64 value) => value.Raw < 0 ? -value : value;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Min(in Fixed64 left, in Fixed64 right) => left.Raw < right.Raw ? left : right;
+        public static Fixed64 Min(Fixed64 left, Fixed64 right) => left.Raw < right.Raw ? left : right;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Max(in Fixed64 left, in Fixed64 right) => left.Raw > right.Raw ? left : right;
+        public static Fixed64 Max(Fixed64 left, Fixed64 right) => left.Raw > right.Raw ? left : right;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Clamp(in Fixed64 value, in Fixed64 min, in Fixed64 max)
+        public static Fixed64 Clamp(Fixed64 value, Fixed64 min, Fixed64 max)
         {
             if (min.Raw > max.Raw) throw new ArgumentException("min must be less than or equal to max.");
 
@@ -134,10 +134,10 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static int Sign(in Fixed64 value) => Math.Sign(value.Raw);
+        public static int Sign(Fixed64 value) => Math.Sign(value.Raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Floor(in Fixed64 value)
+        public static Fixed64 Floor(Fixed64 value)
         {
             long raw = value.Raw;
             long remainder = raw & (Fixed64.OneRaw - 1);
@@ -148,7 +148,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Ceiling(in Fixed64 value)
+        public static Fixed64 Ceiling(Fixed64 value)
         {
             long raw = value.Raw;
             long remainder = raw & (Fixed64.OneRaw - 1);
@@ -162,13 +162,13 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Truncate(in Fixed64 value) => new(value.Raw / Fixed64.OneRaw * Fixed64.OneRaw);
+        public static Fixed64 Truncate(Fixed64 value) => new(value.Raw / Fixed64.OneRaw * Fixed64.OneRaw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Fraction(in Fixed64 value) => new(value.Raw % Fixed64.OneRaw);
+        public static Fixed64 Fraction(Fixed64 value) => new(value.Raw % Fixed64.OneRaw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Round(in Fixed64 value)
+        public static Fixed64 Round(Fixed64 value)
         {
             long raw = value.Raw;
 
@@ -181,7 +181,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Lerp(in Fixed64 a, in Fixed64 b, in Fixed64 t)
+        public static Fixed64 Lerp(Fixed64 a, Fixed64 b, Fixed64 t)
         {
             Int128 delta = (Int128)b.Raw - a.Raw;
 
@@ -189,7 +189,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 MoveTowards(in Fixed64 current, in Fixed64 target, in Fixed64 maxDelta)
+        public static Fixed64 MoveTowards(Fixed64 current, Fixed64 target, Fixed64 maxDelta)
         {
             if (maxDelta.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxDelta));
 
@@ -200,7 +200,7 @@ namespace MBG.Core.DataTypes.Fixed
             return new(current.Raw + (delta < 0 ? -maxDelta.Raw : maxDelta.Raw));
         }
 
-        public static Fixed64 Sqrt(in Fixed64 value)
+        public static Fixed64 Sqrt(Fixed64 value)
         {
             if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value.Raw == 0) return Fixed64.Zero;
@@ -223,5 +223,16 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         #endregion
+
+        #region Vector2F64
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector2F64 Min(Vector2F64 a, Vector2F64 b) => new(Min(a.X, b.X), Min(a.Y, b.Y));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector2F64 Max(Vector2F64 a, Vector2F64 b) => new(Max(a.X, b.X), Max(a.Y, b.Y));
+
+        #endregion
     }
 }
+ 

@@ -20,16 +20,16 @@ namespace MBG.Core.DataTypes.Fixed
 
         #region Values
 
-        public static readonly Vector2F64 Zero = new(in Fixed32.Zero);
-        public static readonly Vector2F64 Half = new(in Fixed32.Half);
-        public static readonly Vector2F64 One = new(in Fixed32.One);
-        public static readonly Vector2F64 MinusOne = new(in Fixed32.MinusOne);
+        public static readonly Vector2F64 Zero = new(Fixed32.Zero);
+        public static readonly Vector2F64 Half = new(Fixed32.Half);
+        public static readonly Vector2F64 One = new(Fixed32.One);
+        public static readonly Vector2F64 MinusOne = new(Fixed32.MinusOne);
 
-        public static readonly Vector2F64 UnitX = new(in Fixed32.One, in Fixed32.Zero);
-        public static readonly Vector2F64 UnitY = new(in Fixed32.Zero, in Fixed32.One);
+        public static readonly Vector2F64 UnitX = new(Fixed32.One, Fixed32.Zero);
+        public static readonly Vector2F64 UnitY = new(Fixed32.Zero, Fixed32.One);
 
-        public static readonly Vector2F64 MinValue = new(in Fixed32.MinValue);
-        public static readonly Vector2F64 MaxValue = new(in Fixed32.MaxValue);
+        public static readonly Vector2F64 MinValue = new(Fixed32.MinValue);
+        public static readonly Vector2F64 MaxValue = new(Fixed32.MaxValue);
 
         #endregion
 
@@ -84,19 +84,20 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vector2F64(in Fixed32 x, in Fixed32 y)
+        public Vector2F64(Fixed32 x, Fixed32 y)
         {
             X = x;
             Y = y;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vector2F64(in Fixed32 value)
+        public Vector2F64(Fixed32 value)
         {
             X = value;
             Y = value;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vector2F64 Unpack(ulong value) => Unsafe.As<ulong, Vector2F64>(ref value);
 
         public static Vector2F64 FromInt32(in int x, in int y) =>
@@ -123,6 +124,10 @@ namespace MBG.Core.DataTypes.Fixed
 
         #region Conversion
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Deconstruct(out Fixed32 x, out Fixed32 y) => (x, y) = (X, Y);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ulong Pack(Vector2F64 value) => Unsafe.As<Vector2F64, ulong>(ref value);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -208,11 +213,11 @@ namespace MBG.Core.DataTypes.Fixed
         #region Checked arithmetic
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 AddChecked(in Vector2F64 left, in Vector2F64 right) =>
+        public static Vector2F64 AddChecked(Vector2F64 left, Vector2F64 right) =>
             new(checked(left.X + right.X), checked(left.Y + right.Y));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 SubtractChecked(in Vector2F64 left, in Vector2F64 right) =>
+        public static Vector2F64 SubtractChecked(Vector2F64 left, Vector2F64 right) =>
             new(checked(left.X - right.X), checked(left.Y - right.Y));
 
         #endregion
@@ -244,19 +249,19 @@ namespace MBG.Core.DataTypes.Fixed
         public static explicit operator Vector2F64(in (double X, double Y) value) => FromDouble(in value.X, in value.Y);
         public static explicit operator Vector2F64(in Vector2 value) => FromSystemVector2(in value);
 
-        public static explicit operator (int X, int Y)(in Vector2F64 value) => value.ToInt32();
-        public static explicit operator (uint X, uint Y)(in Vector2F64 value) => value.ToUInt32();
-        public static explicit operator (long X, long Y)(in Vector2F64 value) => value.ToInt64();
-        public static explicit operator (float X, float Y)(in Vector2F64 value) => value.ToSingle();
-        public static explicit operator (double X, double Y)(in Vector2F64 value) => value.ToDouble();
-        public static explicit operator Vector2(in Vector2F64 value) => value.ToSystemVector2();
+        public static explicit operator (int X, int Y)(Vector2F64 value) => value.ToInt32();
+        public static explicit operator (uint X, uint Y)(Vector2F64 value) => value.ToUInt32();
+        public static explicit operator (long X, long Y)(Vector2F64 value) => value.ToInt64();
+        public static explicit operator (float X, float Y)(Vector2F64 value) => value.ToSingle();
+        public static explicit operator (double X, double Y)(Vector2F64 value) => value.ToDouble();
+        public static explicit operator Vector2(Vector2F64 value) => value.ToSystemVector2();
 
         #endregion
 
         #region Math
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 Normalized(in Vector2F64 value)
+        public static Vector2F64 Normalized(Vector2F64 value)
         {
             Fixed64 lengthSquared = value.SqrLength64;
             if (lengthSquared.Raw <= 0) return Zero;
@@ -266,28 +271,28 @@ namespace MBG.Core.DataTypes.Fixed
 
             return new((Fixed32)((Fixed64)value.X / length), (Fixed32)((Fixed64)value.Y / length));
         }
-        public static void Normalize(ref Vector2F64 value) => value = Normalized(in value);
-        public Vector2F64 Normalized() => Normalized(in this);
+        public static void Normalize(ref Vector2F64 value) => value = Normalized(value);
+        public Vector2F64 Normalized() => Normalized(this);
 
-        public static (Fixed32 Cos, Fixed32 Sin) CosSin(in Vector2F64 value)
+        public static (Fixed32 Cos, Fixed32 Sin) CosSin(Vector2F64 value)
         {
-            var norm = Normalized(in value);
+            var norm = Normalized(value);
             return (norm.X, norm.Y);
         }
-        public static Fixed32 Cos(in Vector2F64 value) => Normalized(in value).X;
-        public static Fixed32 Sin(in Vector2F64 value) => Normalized(in value).Y;
+        public static Fixed32 Cos(Vector2F64 value) => Normalized(value).X;
+        public static Fixed32 Sin(Vector2F64 value) => Normalized(value).Y;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Dot(in Vector2F64 a, in Vector2F64 b) => a.X * b.X + a.Y * b.Y;
+        public static Fixed32 Dot(Vector2F64 a, Vector2F64 b) => a.X * b.X + a.Y * b.Y;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Cross(in Vector2F64 a, in Vector2F64 b) => a.X * b.Y - a.Y * b.X;
+        public static Fixed32 Cross(Vector2F64 a, Vector2F64 b) => a.X * b.Y - a.Y * b.X;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 Perpendicular(in Vector2F64 value) => new(-value.Y, value.X);
+        public static Vector2F64 Perpendicular(Vector2F64 value) => new(-value.Y, value.X);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 DistanceSquared(in Vector2F64 a, in Vector2F64 b)
+        public static Fixed64 DistanceSquared(Vector2F64 a, Vector2F64 b)
         {
             Fixed64 dx = (Fixed64)a.X - (Fixed64)b.X;
             Fixed64 dy = (Fixed64)a.Y - (Fixed64)b.Y;
@@ -296,27 +301,27 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Distance(in Vector2F64 a, in Vector2F64 b) => FixedMath.Sqrt(DistanceSquared(in a, in b));
+        public static Fixed64 Distance(Vector2F64 a, Vector2F64 b) => FixedMath.Sqrt(DistanceSquared(a, b));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 Project(in Vector2F64 value, in Vector2F64 onto)
+        public static Vector2F64 Project(Vector2F64 value, Vector2F64 onto)
         {
-            Fixed32 denominator = Dot(in onto, in onto);
-            if (denominator.Raw == 0) return Zero;
+            Fixed32 denominator = Dot(onto, onto);
+            if (denominator.IsZero) return Zero;
 
-            Fixed32 scale = Dot(in value, in onto) / denominator;
+            Fixed32 scale = Dot(value, onto) / denominator;
             return onto * scale;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 Reflect(in Vector2F64 direction, in Vector2F64 normal)
+        public static Vector2F64 Reflect(Vector2F64 direction, Vector2F64 normal)
         {
-            Fixed32 factor = Fixed32.FromInt32(2) * Dot(in direction, in normal);
+            Fixed32 factor = Fixed32.FromInt32(2) * Dot(direction, normal);
             return direction - normal * factor;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 ClampMagnitude(in Vector2F64 value, Fixed32 maxLength)
+        public static Vector2F64 ClampMagnitude(Vector2F64 value, Fixed32 maxLength)
         {
             if (maxLength.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxLength));
 
@@ -334,7 +339,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 MoveTowards(in Vector2F64 current, in Vector2F64 target, Fixed32 maxDistanceDelta)
+        public static Vector2F64 MoveTowards(Vector2F64 current, Vector2F64 target, Fixed32 maxDistanceDelta)
         {
             if (maxDistanceDelta.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxDistanceDelta));
 
@@ -353,13 +358,13 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 Lerp(in Vector2F64 a, in Vector2F64 b, in Fixed32 t) => a + ((b - a) * t);
+        public static Vector2F64 Lerp(Vector2F64 a, Vector2F64 b, Fixed32 t) => a + ((b - a) * t);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 LerpClamped(in Vector2F64 a, in Vector2F64 b, Fixed32 t)
+        public static Vector2F64 LerpClamped(Vector2F64 a, Vector2F64 b, Fixed32 t)
         {
             t = FixedMath.Clamp(t, Fixed32.Zero, Fixed32.One);
-            return Lerp(in a, in b, in t);
+            return Lerp(a, b, t);
         }
 
         #endregion

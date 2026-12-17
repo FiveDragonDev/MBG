@@ -144,7 +144,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromFixed64(in Fixed64 value) => new(unchecked((int)(value.Raw >> FractionalBits)));
+        public static Fixed32 FromFixed64(Fixed64 value) => new(unchecked((int)(value.Raw >> FractionalBits)));
 
         #endregion
 
@@ -234,13 +234,13 @@ namespace MBG.Core.DataTypes.Fixed
         #region Checked arithmetic
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 AddChecked(in Fixed32 left, in Fixed32 right) => new(checked(left.Raw + right.Raw));
+        public static Fixed32 AddChecked(Fixed32 left, Fixed32 right) => new(checked(left.Raw + right.Raw));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 SubtractChecked(in Fixed32 left, in Fixed32 right) => new(checked(left.Raw - right.Raw));
+        public static Fixed32 SubtractChecked(Fixed32 left, Fixed32 right) => new(checked(left.Raw - right.Raw));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 MultiplyChecked(in Fixed32 left, in Fixed32 right)
+        public static Fixed32 MultiplyChecked(Fixed32 left, Fixed32 right)
         {
             long result = ((long)left.Raw * right.Raw) >> FractionalBits;
 
@@ -248,7 +248,7 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 DivideChecked(in Fixed32 left, in Fixed32 right)
+        public static Fixed32 DivideChecked(Fixed32 left, Fixed32 right)
         {
             long result = ((long)left.Raw << FractionalBits) / right.Raw;
 
@@ -306,15 +306,15 @@ namespace MBG.Core.DataTypes.Fixed
         public static explicit operator Fixed32(in float value) => FromSingle(in value);
         public static explicit operator Fixed32(in double value) => FromDouble(in value);
         public static explicit operator Fixed32(in decimal value) => FromDecimal(in value);
-        public static explicit operator Fixed32(in Fixed64 value) => FromFixed64(in value);
+        public static explicit operator Fixed32(Fixed64 value) => FromFixed64(value);
 
-        public static explicit operator int(in Fixed32 value) => value.ToInt32();
-        public static explicit operator uint(in Fixed32 value) => value.ToUInt32();
-        public static explicit operator long(in Fixed32 value) => value.ToInt64();
-        public static explicit operator float(in Fixed32 value) => value.ToSingle();
-        public static explicit operator double(in Fixed32 value) => value.ToDouble();
-        public static explicit operator decimal(in Fixed32 value) => value.ToDecimal();
-        public static explicit operator Fixed64(in Fixed32 value) => value.ToFixed64();
+        public static explicit operator int(Fixed32 value) => value.ToInt32();
+        public static explicit operator uint(Fixed32 value) => value.ToUInt32();
+        public static explicit operator long(Fixed32 value) => value.ToInt64();
+        public static explicit operator float(Fixed32 value) => value.ToSingle();
+        public static explicit operator double(Fixed32 value) => value.ToDouble();
+        public static explicit operator decimal(Fixed32 value) => value.ToDecimal();
+        public static explicit operator Fixed64(Fixed32 value) => value.ToFixed64();
 
         #endregion
 
