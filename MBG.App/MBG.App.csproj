@@ -7,4 +7,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\MBG.Core\MBG.Core.csproj" />
+    <ProjectReference Include="..\MBG.Engine\MBG.Engine.csproj" />
+    <ProjectReference Include="..\MBG.Game\MBG.Game.csproj" />
+  </ItemGroup>
+
 </Project>

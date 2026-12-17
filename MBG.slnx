@@ -1,3 +1,6 @@
 <Solution>
   <Project Path="MBG.App/MBG.App.csproj" />
+  <Project Path="MBG.Core/MBG.Core.csproj" />
+  <Project Path="MBG.Engine/MBG.Engine.csproj" />
+  <Project Path="MBG.Game/MBG.Game.csproj" />
 </Solution>
