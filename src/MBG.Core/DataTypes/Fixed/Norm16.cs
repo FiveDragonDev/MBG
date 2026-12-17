@@ -61,30 +61,24 @@ namespace MBG.Core.DataTypes.Fixed
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 FromSingle(in float value)
         {
-            if (float.IsNaN(value) || float.IsInfinity(value))
-                throw new ArgumentOutOfRangeException(nameof(value));
-
-            float raw = MathF.Truncate((float)value * OneRaw);
-            if (raw < 0 || raw > ushort.MaxValue) throw new OverflowException();
-            return new((ushort)raw);
+            if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), "Value must be finite.");
+            if (value < 0 || value > 1) throw new OverflowException();
+            return new((ushort)MathF.Round(value * OneRaw));
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 FromDouble(in double value)
         {
-            if (double.IsNaN(value) || double.IsInfinity(value))
-                throw new ArgumentOutOfRangeException(nameof(value));
-
-            double raw = Math.Truncate((double)value * OneRaw);
-            if (raw < 0 || raw > ushort.MaxValue) throw new OverflowException();
-            return new((ushort)raw);
+            if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), "Value must be finite.");
+            if (value < 0 || value > 1) throw new OverflowException();
+            return new((ushort)Math.Round(value * OneRaw));
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 FromDecimal(in decimal value)
         {
-            decimal raw = decimal.Truncate(value * OneRaw);
-
-            if (raw < 0 || raw > ushort.MaxValue) throw new OverflowException();
-            return new(checked((ushort)raw));
+            if (value < 0 || value > 1) throw new OverflowException();
+            return new((ushort)decimal.Round(value * OneRaw));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -93,8 +87,7 @@ namespace MBG.Core.DataTypes.Fixed
             if (double.IsNaN(value)) return Zero;
             if (value <= MinValueD) return Zero;
             if (value >= MaxValueD) return One;
-
-            return new((ushort)(value * OneRaw));
+            return new((ushort)Math.Round(value * OneRaw));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -103,7 +96,7 @@ namespace MBG.Core.DataTypes.Fixed
             if (value.Raw < 0 || value.Raw > Fixed32.One.Raw)
                 throw new ArgumentOutOfRangeException(nameof(value));
 
-            uint raw = (uint)value.Raw * OneRaw;
+            var raw = (ulong)(uint)value.Raw * OneRaw;
             return new((ushort)(raw >> Fixed32.FractionalBits));
         }
 
@@ -150,16 +143,14 @@ namespace MBG.Core.DataTypes.Fixed
         public static Norm16 operator +(Norm16 left, Norm16 right)
         {
             int value = left.Bits + right.Bits;
-            if (value > OneRaw) value = OneRaw;
-            return new(checked((ushort)value));
+            return new((ushort)(value > OneRaw ? OneRaw : value));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 operator -(Norm16 left, Norm16 right)
         {
             int value = left.Bits - right.Bits;
-            if (value < 0) value = 0;
-            return new(checked((ushort)value));
+            return new((ushort)(value < 0 ? 0 : value));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -172,17 +163,15 @@ namespace MBG.Core.DataTypes.Fixed
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 operator /(Norm16 left, Norm16 right)
         {
-            if (right.Bits == 0)
-                throw new DivideByZeroException();
-
-            uint value = (uint)left.Bits * OneRaw;
-            return new((ushort)(value / right.Bits));
+            if (right.Bits == 0) throw new DivideByZeroException();
+            uint value = (uint)left.Bits * OneRaw / right.Bits;
+            return new((ushort)(value > OneRaw ? OneRaw : value));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 operator *(Norm16 left, int right)
         {
-            if (right <= 0) return Zero;
+            ArgumentOutOfRangeException.ThrowIfNegative(right);
             long value = (long)left.Bits * right;
             return new((ushort)Math.Min(value, OneRaw));
         }
@@ -199,15 +188,28 @@ namespace MBG.Core.DataTypes.Fixed
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 operator *(Norm16 left, float right) =>
-            FromDoubleSaturating(left.ToDouble() * right);
+        public static Norm16 operator *(Norm16 left, float right)
+        {
+            if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right), "Multiplier must be finite.");
+            if (right < 0) throw new ArgumentOutOfRangeException(nameof(right), "Multiplier must be non-negative.");
+
+            double product = left.Bits * (double)right;
+            return product >= OneRaw ? One : new((ushort)Math.Round(product));
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 operator *(float left, Norm16 right) => right * left;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 operator /(Norm16 left, float right) =>
-            FromDoubleSaturating(left.ToDouble() / right);
+        public static Norm16 operator /(Norm16 left, float right)
+        {
+            if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right), "Divisor must be finite.");
+            if (right == 0) throw new DivideByZeroException();
+            if (right < 0) throw new ArgumentOutOfRangeException(nameof(right), "Divisor must be non-negative.");
+
+            double quotient = left.Bits / (double)right;
+            return quotient >= OneRaw ? One : new((ushort)Math.Round(quotient));
+        }
 
         #endregion
 
@@ -254,6 +256,7 @@ namespace MBG.Core.DataTypes.Fixed
 
         #region Casts
 
+        public static explicit operator Norm16(in bool value) => FromBoolean(in value);
         public static explicit operator Norm16(in float value) => FromSingle(in value);
         public static explicit operator Norm16(in double value) => FromDouble(in value);
         public static explicit operator Norm16(in decimal value) => FromDecimal(in value);
