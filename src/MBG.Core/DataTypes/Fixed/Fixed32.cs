@@ -43,8 +43,8 @@ namespace MBG.Core.DataTypes.Fixed
         #region Values
 
         public static readonly Fixed32 Zero = FromRaw(0);
-        public static readonly Fixed32 One = FromRaw(OneRaw);
         public static readonly Fixed32 Half = FromRaw(HalfRaw);
+        public static readonly Fixed32 One = FromRaw(OneRaw);
         public static readonly Fixed32 MinusOne = FromRaw(-OneRaw);
 
         public static readonly Fixed32 MinValue = FromRaw(int.MinValue);
@@ -104,7 +104,7 @@ namespace MBG.Core.DataTypes.Fixed
         public static Fixed32 FromInt64(in long value) => new(unchecked((int)(value << FractionalBits)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromFloat(in float value)
+        public static Fixed32 FromSingle(in float value)
         {
             if (float.IsNaN(value) || float.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -141,6 +141,9 @@ namespace MBG.Core.DataTypes.Fixed
             return new((int)(value * OneRaw));
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed32 FromFixed64(in Fixed64 value) => new(unchecked((int)(value.Raw >> FractionalBits)));
+
         #endregion
 
         #region Conversion
@@ -165,6 +168,9 @@ namespace MBG.Core.DataTypes.Fixed
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Fixed32 ToFixed32() => this;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Fixed64 ToFixed64() => new(Raw << FractionalBits);
 
         #endregion
 
@@ -292,12 +298,13 @@ namespace MBG.Core.DataTypes.Fixed
 
         #region Casts
 
-        public static implicit operator Fixed32(in int value) => FromInt32(value);
-        public static explicit operator Fixed32(in uint value) => FromUInt32(value);
-        public static explicit operator Fixed32(in long value) => FromInt64(value);
-        public static explicit operator Fixed32(in float value) => FromFloat(value);
-        public static explicit operator Fixed32(in double value) => FromDouble(value);
-        public static explicit operator Fixed32(in decimal value) => FromDecimal(value);
+        public static implicit operator Fixed32(in int value) => FromInt32(in value);
+        public static explicit operator Fixed32(in uint value) => FromUInt32(in value);
+        public static explicit operator Fixed32(in long value) => FromInt64(in value);
+        public static explicit operator Fixed32(in float value) => FromSingle(in value);
+        public static explicit operator Fixed32(in double value) => FromDouble(in value);
+        public static explicit operator Fixed32(in decimal value) => FromDecimal(in value);
+        public static explicit operator Fixed32(in Fixed64 value) => FromFixed64(in value);
 
         public static explicit operator int(in Fixed32 value) => value.ToInt32();
         public static explicit operator uint(in Fixed32 value) => value.ToUInt32();
@@ -305,6 +312,7 @@ namespace MBG.Core.DataTypes.Fixed
         public static explicit operator float(in Fixed32 value) => value.ToSingle();
         public static explicit operator double(in Fixed32 value) => value.ToDouble();
         public static explicit operator decimal(in Fixed32 value) => value.ToDecimal();
+        public static explicit operator Fixed64(in Fixed32 value) => value.ToFixed64();
 
         #endregion
 

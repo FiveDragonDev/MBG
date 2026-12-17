@@ -101,7 +101,7 @@ namespace MBG.Core.DataTypes.Fixed
         public static Fixed64 FromUInt64(in ulong value) => new(unchecked((long)(value << FractionalBits)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromFloat(in float value)
+        public static Fixed64 FromSingle(in float value)
         {
             if (float.IsNaN(value) || float.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -138,6 +138,9 @@ namespace MBG.Core.DataTypes.Fixed
             return new((long)(value * OneRaw));
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 FromFixed32(in Fixed32 value) => new(value.Raw << Fixed32.FractionalBits);
+
         #endregion
 
         #region Conversion
@@ -159,6 +162,9 @@ namespace MBG.Core.DataTypes.Fixed
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Fixed64 ToFixed64() => this;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Fixed32 ToFixed32() => new(unchecked((int)(Bits >> Fixed32.FractionalBits)));
 
         #endregion
 
@@ -286,11 +292,11 @@ namespace MBG.Core.DataTypes.Fixed
 
         #region Casts
 
-        public static explicit operator Fixed64(in long value) => FromInt64(value);
-        public static explicit operator Fixed64(in ulong value) => FromUInt64(value);
-        public static explicit operator Fixed64(in float value) => FromFloat(value);
-        public static explicit operator Fixed64(in double value) => FromDouble(value);
-        public static explicit operator Fixed64(in decimal value) => FromDecimal(value);
+        public static explicit operator Fixed64(in long value) => FromInt64(in value);
+        public static explicit operator Fixed64(in ulong value) => FromUInt64(in value);
+        public static explicit operator Fixed64(in float value) => FromSingle(in value);
+        public static explicit operator Fixed64(in double value) => FromDouble(in value);
+        public static explicit operator Fixed64(in decimal value) => FromDecimal(in value);
 
         public static explicit operator long(in Fixed64 value) => value.ToInt64();
         public static explicit operator ulong(in Fixed64 value) => value.ToUInt64();
