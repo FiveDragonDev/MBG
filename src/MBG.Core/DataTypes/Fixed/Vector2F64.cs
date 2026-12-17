@@ -1,9 +1,8 @@
-﻿using MBG.Core.DataTypes.Fixed;
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace MBG.Core.DataTypes.Vectors
+namespace MBG.Core.DataTypes.Fixed
 {
     [StructLayout(LayoutKind.Sequential, Size = ByteSize)]
     public readonly struct Vector2F64 :

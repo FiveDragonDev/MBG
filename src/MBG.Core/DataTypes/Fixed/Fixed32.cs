@@ -31,6 +31,8 @@ namespace MBG.Core.DataTypes.Fixed
 
         public const float EpsilonF = 1f / OneRaw;
         public const double EpsilonD = 1d / OneRaw;
+        public static readonly Fixed32 Epsilon32 = new(1u);
+        public static readonly Fixed64 Epsilon64 = Fixed64.One / OneRaw;
 
         public const float MaxValueF = short.MaxValue + (float)ushort.MaxValue / OneRaw;
         public const float MinValueF = short.MinValue;

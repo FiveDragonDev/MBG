@@ -1,0 +1,277 @@
+﻿using System.Globalization;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
+namespace MBG.Core.DataTypes.Fixed
+{
+    public readonly struct Norm16 :
+        IAdditionOperators<Norm16, Norm16, Norm16>, ISubtractionOperators<Norm16, Norm16, Norm16>,
+        IMultiplyOperators<Norm16, Norm16, Norm16>, IDivisionOperators<Norm16, Norm16, Norm16>,
+        IComparisonOperators<Norm16, Norm16, bool>, IComparable<Norm16>, IComparable,
+        IEqualityOperators<Norm16, Norm16, bool>, IEquatable<Norm16>
+    {
+        #region Constants
+
+        public const int ByteSize = sizeof(short);
+
+        public const ushort OneRaw = ushort.MaxValue;
+        public const ushort HalfRaw = OneRaw >>> 1;
+
+        public const float EpsilonF = 1f / OneRaw;
+        public const double EpsilonD = 1d / OneRaw;
+        public static readonly Fixed32 Epsilon32 = Fixed32.One / OneRaw;
+        public static readonly Fixed64 Epsilon64 = Fixed64.One / OneRaw;
+
+        public const float MaxValueF = 1;
+        public const float MinValueF = 0;
+
+        public const double MaxValueD = 1;
+        public const double MinValueD = 0;
+
+        #endregion
+
+        #region Values
+
+        public static readonly Norm16 Zero = FromBits(0);
+        public static readonly Norm16 Half = FromBits(HalfRaw);
+        public static readonly Norm16 One = FromBits(OneRaw);
+
+        #endregion
+
+        #region Properties
+
+        public bool IsZero => Bits == 0;
+        public bool IsOne => Bits == OneRaw;
+
+        #endregion
+
+        public ushort Bits { get; }
+
+        #region Construction
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal Norm16(in ushort bits) => Bits = bits;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 FromBits(in ushort bits) => new(in bits);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 FromBoolean(in bool value) => value ? One : Zero;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 FromSingle(in float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+
+            float raw = MathF.Truncate((float)value * OneRaw);
+            if (raw < 0 || raw > ushort.MaxValue) throw new OverflowException();
+            return new((ushort)raw);
+        }
+
+        public static Norm16 FromDouble(in double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+
+            double raw = Math.Truncate((double)value * OneRaw);
+            if (raw < 0 || raw > ushort.MaxValue) throw new OverflowException();
+            return new((ushort)raw);
+        }
+
+        public static Norm16 FromDecimal(in decimal value)
+        {
+            decimal raw = decimal.Truncate(value * OneRaw);
+
+            if (raw < 0 || raw > ushort.MaxValue) throw new OverflowException();
+            return new(checked((ushort)raw));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 FromDoubleSaturating(in double value)
+        {
+            if (double.IsNaN(value)) return Zero;
+            if (value <= MinValueD) return Zero;
+            if (value >= MaxValueD) return One;
+
+            return new((ushort)(value * OneRaw));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 FromFixed32(in Fixed32 value)
+        {
+            if (value.Raw < 0 || value.Raw > Fixed32.One.Raw)
+                throw new ArgumentOutOfRangeException(nameof(value));
+
+            uint raw = (uint)value.Raw * OneRaw;
+            return new((ushort)(raw >> Fixed32.FractionalBits));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 FromFixed64(in Fixed64 value)
+        {
+            if (value.Raw < 0 || value.Raw > Fixed64.One.Raw)
+                throw new ArgumentOutOfRangeException(nameof(value));
+
+            ulong raw = (ulong)value.Raw * OneRaw;
+            return new((ushort)(raw >> Fixed64.FractionalBits));
+        }
+
+        #endregion
+
+        #region Conversion
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public float ToSingle() => Bits * EpsilonF;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public double ToDouble() => Bits * EpsilonD;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public decimal ToDecimal() => (decimal)Bits / OneRaw;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Norm16 ToNorm16() => this;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Fixed32 ToFixed32() => Bits * Epsilon32;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Fixed64 ToFixed64() => Bits * Epsilon64;
+
+        #endregion
+
+        #region Arithmetic
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 OneMinus(in Norm16 value) => new((ushort)~value.Bits);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator +(Norm16 left, Norm16 right)
+        {
+            int value = left.Bits + right.Bits;
+            if (value > OneRaw) value = OneRaw;
+            return new(checked((ushort)value));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator -(Norm16 left, Norm16 right)
+        {
+            int value = left.Bits - right.Bits;
+            if (value < 0) value = 0;
+            return new(checked((ushort)value));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator *(Norm16 left, Norm16 right)
+        {
+            uint value = (uint)left.Bits * right.Bits;
+            return new((ushort)(value / OneRaw));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator /(Norm16 left, Norm16 right)
+        {
+            if (right.Bits == 0)
+                throw new DivideByZeroException();
+
+            uint value = (uint)left.Bits * OneRaw;
+            return new((ushort)(value / right.Bits));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator *(Norm16 left, int right)
+        {
+            if (right <= 0) return Zero;
+            long value = (long)left.Bits * right;
+            return new((ushort)Math.Min(value, OneRaw));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator *(int left, Norm16 right) => right * left;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator /(Norm16 left, int right)
+        {
+            if (right == 0) throw new DivideByZeroException();
+            ArgumentOutOfRangeException.ThrowIfNegative(right);
+            return new((ushort)(left.Bits / right));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator *(Norm16 left, float right) =>
+            FromDoubleSaturating(left.ToDouble() * right);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator *(float left, Norm16 right) => right * left;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Norm16 operator /(Norm16 left, float right) =>
+            FromDoubleSaturating(left.ToDouble() / right);
+
+        #endregion
+
+        #region Comparison
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool operator ==(Norm16 left, Norm16 right) => left.Bits == right.Bits;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool operator !=(Norm16 left, Norm16 right) => left.Bits != right.Bits;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool operator <(Norm16 left, Norm16 right) => left.Bits < right.Bits;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool operator >(Norm16 left, Norm16 right) => left.Bits > right.Bits;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool operator <=(Norm16 left, Norm16 right) => left.Bits <= right.Bits;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool operator >=(Norm16 left, Norm16 right) => left.Bits >= right.Bits;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int CompareTo(Norm16 other) => Bits.CompareTo(other.Bits);
+
+        public int CompareTo(object? obj)
+        {
+            if (obj is null) return 1;
+            if (obj is Norm16 other) return CompareTo(other);
+
+            throw new ArgumentException("Object must be Norm16.");
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool Equals(Norm16 other) => Bits == other.Bits;
+
+        public override bool Equals(object? obj) => obj is Norm16 other && Equals(other);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public override int GetHashCode() => Bits;
+
+        #endregion
+
+        #region Casts
+
+        public static explicit operator Norm16(in float value) => FromSingle(in value);
+        public static explicit operator Norm16(in double value) => FromDouble(in value);
+        public static explicit operator Norm16(in decimal value) => FromDecimal(in value);
+        public static explicit operator Norm16(in Fixed32 value) => FromFixed32(in value);
+        public static explicit operator Norm16(in Fixed64 value) => FromFixed64(in value);
+
+        public static explicit operator float(in Norm16 value) => value.ToSingle();
+        public static explicit operator double(in Norm16 value) => value.ToDouble();
+        public static explicit operator decimal(in Norm16 value) => value.ToDecimal();
+        public static explicit operator Fixed32(in Norm16 value) => value.ToFixed32();
+        public static explicit operator Fixed64(in Norm16 value) => value.ToFixed64();
+
+        #endregion
+
+        #region Parsing / Formatting
+
+        public override string ToString() => ToDouble().ToString("G", CultureInfo.InvariantCulture);
+
+        #endregion
+    }
+}
