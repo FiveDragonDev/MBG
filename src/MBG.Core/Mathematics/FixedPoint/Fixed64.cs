@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace MBG.Core.DataTypes.Fixed
+namespace MBG.Core.Mathematics.FixedPoint
 {
     [StructLayout(LayoutKind.Sequential, Size = ByteSize)]
     public readonly struct Fixed64 :

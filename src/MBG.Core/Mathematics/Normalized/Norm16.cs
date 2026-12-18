@@ -1,8 +1,9 @@
-﻿using System.Globalization;
+﻿using MBG.Core.Mathematics.FixedPoint;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
-namespace MBG.Core.DataTypes.Fixed
+namespace MBG.Core.Mathematics.Normalized
 {
     public readonly struct Norm16 :
         IAdditionOperators<Norm16, Norm16, Norm16>, ISubtractionOperators<Norm16, Norm16, Norm16>,

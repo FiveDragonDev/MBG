@@ -1,26 +1,27 @@
-﻿using MBG.Core.DataTypes.Fixed;
+﻿using MBG.Core.Mathematics.FixedPoint;
+using MBG.Core.Mathematics.Vectors;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
-namespace MBG.Core.DataTypes.Geometry
+namespace MBG.Core.Geometry
 {
     public readonly struct AABB2 : IEquatable<AABB2>
     {
         #region Values
 
-        public static readonly AABB2 Empty = new(Vector2F64.MaxValue, Vector2F64.MinValue);
-        public static readonly AABB2 One = new(-Vector2F64.Half, Vector2F64.Half);
+        public static readonly AABB2 Empty = new(Vec2Fix32.MaxValue, Vec2Fix32.MinValue);
+        public static readonly AABB2 One = new(-Vec2Fix32.Half, Vec2Fix32.Half);
 
         #endregion
 
         #region Properties
 
-        public Vector2F64 Center
+        public Vec2Fix32 Center
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get => (Min + Max) * 0.5f;
         }
-        public Vector2F64 HalfSize
+        public Vec2Fix32 HalfSize
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get => (Max - Min) * 0.5f;
@@ -58,30 +59,30 @@ namespace MBG.Core.DataTypes.Geometry
 
         #endregion
 
-        public Vector2F64 Min { get; }
-        public Vector2F64 Max { get; }
+        public Vec2Fix32 Min { get; }
+        public Vec2Fix32 Max { get; }
 
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private AABB2(Vector2F64 min, Vector2F64 max)
+        private AABB2(Vec2Fix32 min, Vec2Fix32 max)
         {
             Min = min;
             Max = max;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static AABB2 FromMinMaxUnsafe(Vector2F64 min, Vector2F64 max) => new(min, max);
+        public static AABB2 FromMinMaxUnsafe(Vec2Fix32 min, Vec2Fix32 max) => new(min, max);
 
-        public static AABB2 FromMinMax(Vector2F64 min, Vector2F64 max)
+        public static AABB2 FromMinMax(Vec2Fix32 min, Vec2Fix32 max)
         {
             if (min.X > max.X || min.Y > max.Y) throw new InvalidOperationException();
             return new(min, max);
         }
 
-        public static AABB2 FromCorners(Vector2F64 a, Vector2F64 b) => new(FixedMath.Min(a, b), FixedMath.Max(a, b));
+        public static AABB2 FromCorners(Vec2Fix32 a, Vec2Fix32 b) => new(FixedMath.Min(a, b), FixedMath.Max(a, b));
 
-        public static AABB2 FromCenterSize(Vector2F64 center, Vector2F64 size)
+        public static AABB2 FromCenterSize(Vec2Fix32 center, Vec2Fix32 size)
         {
             var halfSize = size * 0.5f;
             return new(center - halfSize, center + halfSize);
@@ -92,14 +93,14 @@ namespace MBG.Core.DataTypes.Geometry
         #region Conversion
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Deconstruct(out Vector2F64 min, out Vector2F64 max) => (min, max) = (Min, Max);
+        public void Deconstruct(out Vec2Fix32 min, out Vec2Fix32 max) => (min, max) = (Min, Max);
 
         #endregion
 
         #region Math
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(Vector2F64 point) =>
+        public bool Contains(Vec2Fix32 point) =>
             point.X >= Min.X && point.X <= Max.X &&
             point.Y >= Min.Y && point.Y <= Max.Y;
 
@@ -133,12 +134,12 @@ namespace MBG.Core.DataTypes.Geometry
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public AABB2 Expand(Vector2F64 point) => new(FixedMath.Min(Min, point), FixedMath.Max(Max, point));
+        public AABB2 Expand(Vec2Fix32 point) => new(FixedMath.Min(Min, point), FixedMath.Max(Max, point));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public AABB2 Expand(Fixed32 margin)
         {
-            Vector2F64 v = new(margin);
+            Vec2Fix32 v = new(margin);
             return new(Min - v, Max + v);
         }
 

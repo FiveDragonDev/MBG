@@ -1,6 +1,7 @@
-﻿using System.Runtime.CompilerServices;
+﻿using MBG.Core.Mathematics.Vectors;
+using System.Runtime.CompilerServices;
 
-namespace MBG.Core.DataTypes.Fixed
+namespace MBG.Core.Mathematics.FixedPoint
 {
     public static class FixedMath
     {
@@ -227,10 +228,10 @@ namespace MBG.Core.DataTypes.Fixed
         #region Vector2F64
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 Min(Vector2F64 a, Vector2F64 b) => new(Min(a.X, b.X), Min(a.Y, b.Y));
+        public static Vec2Fix32 Min(Vec2Fix32 a, Vec2Fix32 b) => new(Min(a.X, b.X), Min(a.Y, b.Y));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector2F64 Max(Vector2F64 a, Vector2F64 b) => new(Max(a.X, b.X), Max(a.Y, b.Y));
+        public static Vec2Fix32 Max(Vec2Fix32 a, Vec2Fix32 b) => new(Max(a.X, b.X), Max(a.Y, b.Y));
 
         #endregion
     }
