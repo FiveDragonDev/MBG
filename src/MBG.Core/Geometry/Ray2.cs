@@ -43,7 +43,7 @@ namespace MBG.Core.Geometry
         public static Ray2 FromPoints(Vec2Fix32 from, Vec2Fix32 to)
         {
             var dir = to - from;
-            if (dir.SqrLength == 0) throw new ArgumentException("Ray direcion must be non-zero.");
+            if (dir.SqrLength == 0) throw new ArgumentException("Ray direction must be non-zero.");
             return new(from, dir.Normalized());
         }
 
@@ -77,8 +77,7 @@ namespace MBG.Core.Geometry
             return t1 >= Fixed32.Zero && t2 >= Fixed32.Zero;
         }
 
-        public bool TryIntersectSegment(in Seg2 segment,
-            out Fixed32 t, out Fixed32 s)
+        public bool TryIntersectSegment(in Seg2 segment, out Fixed32 t, out Fixed32 s)
         {
             t = s = default;
             
@@ -102,7 +101,7 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Ray2 Reflect(Vec2Fix32 normal)
         {
-            var d = Direction - normal * (Vec2Fix32.Dot(Direction, normal) * 2);
+            var d = Direction - normal * Fixed32.ShLRaw(Vec2Fix32.Dot(Direction, normal), 1);
             return FromOriginDirectionUnsafe(Origin, d);
         }
 

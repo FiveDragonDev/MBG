@@ -22,7 +22,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 Clamp(Fixed32 value, Fixed32 min, Fixed32 max)
         {
-            if (min.Raw > max.Raw) throw new ArgumentException("mmust be less than or equal to max.");
+            if (min.Raw > max.Raw) throw new ArgumentException("must be less than or equal to max.");
 
             return value.Raw < min.Raw ? min : value.Raw > max.Raw ? max : value;
         }
@@ -120,7 +120,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 Clamp(Fixed64 value, Fixed64 min, Fixed64 max)
         {
-            if (min.Raw > max.Raw) throw new ArgumentException("mmust be less than or equal to max.");
+            if (min.Raw > max.Raw) throw new ArgumentException("must be less than or equal to max.");
 
             return value.Raw < min.Raw ? min : value.Raw > max.Raw ? max : value;
         }

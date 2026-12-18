@@ -108,7 +108,7 @@ namespace MBG.Core.Mathematics.FixedPoint
                 throw new ArgumentOutOfRangeException(nameof(value));
 
             float raw = MathF.Truncate((float)value * OneRaw);
-            if (raw < long.MinValue || raw > long.MaxValue) throw new OverflowException();
+            if (raw < MinValueF || raw >= MaxValueF) throw new OverflowException();
             return new((long)raw);
         }
 
@@ -118,7 +118,7 @@ namespace MBG.Core.Mathematics.FixedPoint
                 throw new ArgumentOutOfRangeException(nameof(value));
 
             double raw = Math.Truncate((double)value * OneRaw);
-            if (raw < long.MinValue || raw > long.MaxValue) throw new OverflowException();
+            if (raw < MinValueD || raw >= MaxValueD) throw new OverflowException();
             return new((long)raw);
         }
 
@@ -140,7 +140,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromFixed32(Fixed32 value) => new(value.Raw << Fixed32.FractionalBits);
+        public static Fixed64 FromFixed32(Fixed32 value) => new((long)value.Raw << Fixed32.FractionalBits);
 
         #endregion
 
@@ -217,10 +217,10 @@ namespace MBG.Core.Mathematics.FixedPoint
             if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
 
             double product = left.Raw * (double)right;
-            if (product > int.MaxValue) return MaxValue;
-            if (product < int.MinValue) return MinValue;
+            if (product > long.MaxValue) return MaxValue;
+            if (product < long.MinValue) return MinValue;
 
-            return new((int)product);
+            return new((long)product);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -233,11 +233,24 @@ namespace MBG.Core.Mathematics.FixedPoint
             if (right == 0) throw new DivideByZeroException();
 
             double quotient = left.Raw / (double)right;
-            if (quotient > int.MaxValue) return MaxValue;
-            if (quotient < int.MinValue) return MinValue;
+            if (quotient > long.MaxValue) return MaxValue;
+            if (quotient < long.MinValue) return MinValue;
 
-            return new((int)quotient);
+            return new((long)quotient);
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 ShRBits(Fixed64 value, int shift) => new(unchecked(value.Bits >> shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 ShLBits(Fixed64 value, int shift) => new(unchecked(value.Bits << shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 ShRRaw(Fixed64 value, int shift) => new(unchecked(value.Raw >> shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 ShLRaw(Fixed64 value, int shift) => new(unchecked(value.Raw << shift));
+
         #endregion
 
         #region Checked arithmetic
@@ -303,7 +316,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public override bool Equals(object? obj) => obj is Fixed64 other && Equals(other);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public override int GetHashCode() => unchecked((int)Raw) ^ (int)(Raw >> 32);
+        public override int GetHashCode() => unchecked((int)Raw * 397) ^ (int)(Raw >> 32);
 
         #endregion
 

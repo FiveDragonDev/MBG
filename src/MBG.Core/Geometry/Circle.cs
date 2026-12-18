@@ -80,13 +80,14 @@ namespace MBG.Core.Geometry
         public static Circle FromCenterPoint(Vec2Fix32 center, Vec2Fix32 point)
         {
             var sqr = Vec2Fix32.DistanceSquared(center, point);
-            var r = (Fixed32)FixedMath.Sqrt64Fast(sqr);
-            return new(center, r);
+            var r = FixedMath.Sqrt64Fast(sqr);
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(r, Fixed64.Zero);
+            return new(center, (Fixed32)r);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Circle FromDiameter(Vec2Fix32 center, Fixed32 diameter) =>
-            new(center, diameter * Fixed32.Half);
+            new(center, Fixed32.ShRRaw(diameter, 1));
 
         #endregion
 

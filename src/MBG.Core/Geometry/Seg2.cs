@@ -17,7 +17,7 @@ namespace MBG.Core.Geometry
         public Vec2Fix32 Center
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => (A + B) * 0.5f;
+            get => Vec2Fix32.ShRRaw(A + B, 1);
         }
 
         public AABB2 Bounds

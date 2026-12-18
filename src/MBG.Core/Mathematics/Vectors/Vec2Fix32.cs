@@ -43,46 +43,33 @@ namespace MBG.Core.Mathematics.Vectors
             get => Pack(this);
         }
 
-        public uint XBits
+        public bool IsZero => (X.Bits | Y.Bits) == 0;
+        public bool HasNegativeComponent => (X.Raw | Y.Raw) < 0;
+        public bool HasPositiveComponent => X.Raw > 0 || Y.Raw > 0;
+
+        public bool IsInFirstQuadrant => X.Raw > 0 && Y.Raw > 0;
+        public bool IsInSecondQuadrant => X.Raw < 0 && Y.Raw > 0;
+        public bool IsInThirdQuadrant => (X.Raw & Y.Raw) < 0;
+        public bool IsInFourthQuadrant => X.Raw > 0 && Y.Raw < 0;
+
+        public bool IsOnXAxis => Y.Bits == 0;
+        public bool IsOnYAxis => X.Bits == 0;
+        public bool IsOnAnyAxis => X.Bits == 0 || Y.Bits == 0;
+
+        public Fixed32 SqrLength
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => X.Bits;
+            get => X * X + Y * Y;
         }
-        public uint YBits
+        public Fixed32 Length
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Y.Bits;
+            get => FixedMath.Sqrt(X * X + Y * Y);
         }
-
-        public int XRaw
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => X.Raw;
-        }
-        public int YRaw
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Y.Raw;
-        }
-
-        public bool IsZero => (XBits | YBits) == 0;
-        public bool HasNegativeComponent => (XRaw | YRaw) < 0;
-        public bool HasPositiveComponent => XRaw > 0 || YRaw > 0;
-
-        public bool IsInFirstQuadrant => XRaw > 0 && YRaw > 0;
-        public bool IsInSecondQuadrant => XRaw < 0 && YRaw > 0;
-        public bool IsInThirdQuadrant => (XRaw & YRaw) < 0;
-        public bool IsInFourthQuadrant => XRaw > 0 && YRaw < 0;
-
-        public bool IsOnXAxis => YBits == 0;
-        public bool IsOnYAxis => XBits == 0;
-        public bool IsOnAnyAxis => XBits == 0 || YBits == 0;
-
-        public Fixed32 SqrLength => X * X + Y * Y;
-        public Fixed32 Length => FixedMath.Sqrt(X * X + Y * Y);
 
         public Fixed64 SqrLength64
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
                 long x = X.Raw, y = Y.Raw;
@@ -91,6 +78,7 @@ namespace MBG.Core.Mathematics.Vectors
         }
         public Fixed64 Length64
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
                 long x = X.Raw, y = Y.Raw;
@@ -99,6 +87,7 @@ namespace MBG.Core.Mathematics.Vectors
         }
         public Fixed64 Length64Fast
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
                 long x = X.Raw, y = Y.Raw;
@@ -117,11 +106,7 @@ namespace MBG.Core.Mathematics.Vectors
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vec2Fix32(ulong bits)
-        {
-            X = Fixed32.FromBits((uint)bits);
-            Y = Fixed32.FromBits((uint)(bits >> ComponentBitSize));
-        }
+        public Vec2Fix32(ulong bits) => (X, Y) = Unsafe.As<ulong, Vec2Fix32>(ref bits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Vec2Fix32(Fixed32 x, Fixed32 y)
@@ -263,6 +248,22 @@ namespace MBG.Core.Mathematics.Vectors
         public static Vec2Fix32 operator /(Vec2Fix32 left, float right) =>
             new(left.X / right, left.Y / right);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vec2Fix32 ShRBits(Vec2Fix32 value, int shift) =>
+            new(Fixed32.ShRBits(value.X, shift), Fixed32.ShRBits(value.Y, shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vec2Fix32 ShLBits(Vec2Fix32 value, int shift) =>
+            new(Fixed32.ShLBits(value.X, shift), Fixed32.ShLBits(value.Y, shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vec2Fix32 ShRRaw(Vec2Fix32 value, int shift) =>
+            new(Fixed32.ShRRaw(value.X, shift), Fixed32.ShRRaw(value.Y, shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vec2Fix32 ShLRaw(Vec2Fix32 value, int shift) =>
+            new(Fixed32.ShLRaw(value.X, shift), Fixed32.ShLRaw(value.Y, shift));
+
         #endregion
 
         #region Checked arithmetic
@@ -291,13 +292,13 @@ namespace MBG.Core.Mathematics.Vectors
         public override bool Equals(object? obj) => obj is Vec2Fix32 other && Equals(other);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public override int GetHashCode() => XRaw ^ YRaw;
+        public override int GetHashCode() => X.Raw * 397 ^ Y.Raw;
 
         #endregion
 
         #region Casts
 
-        public static implicit operator Vec2Fix32((int X, int Y) value) => FromInt32(value.X, value.Y);
+        public static explicit operator Vec2Fix32((int X, int Y) value) => FromInt32(value.X, value.Y);
         public static explicit operator Vec2Fix32((uint X, uint Y) value) => FromUInt32(value.X, value.Y);
         public static explicit operator Vec2Fix32((long X, long Y) value) => FromInt64(value.X, value.Y);
         public static explicit operator Vec2Fix32((float X, float Y) value) => FromSingle(value.X, value.Y);
@@ -383,7 +384,7 @@ namespace MBG.Core.Mathematics.Vectors
             if (maxLength.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxLength));
 
             Fixed64 sqrLength = value.SqrLength64;
-            Fixed64 maxSquared = (Fixed64)maxLength * (Fixed64)maxLength;
+            Fixed64 maxSquared = Fixed64.FromRaw(maxLength.Raw * maxLength.Raw);
 
             if (sqrLength <= maxSquared) return value;
 

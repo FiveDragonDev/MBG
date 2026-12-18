@@ -19,13 +19,13 @@ namespace MBG.Core.Geometry
         public Vec2Fix32 Center
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => (Min + Max) * 0.5f;
+            get => Min + Vec2Fix32.ShRRaw(Max - Min, 1);
         }
 
         public Vec2Fix32 HalfSize
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => (Max - Min) * 0.5f;
+            get => Vec2Fix32.ShRRaw(Max - Min, 1);
         }
         public Vec2Fix32 Size
         {
@@ -47,7 +47,7 @@ namespace MBG.Core.Geometry
         public Fixed32 Perimeter
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => (Width + Height) * 2;
+            get => Fixed32.ShLRaw(Width + Height, 1);
         }
 
         public Fixed32 Area
@@ -99,7 +99,7 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static AABB2 FromCenterSize(Vec2Fix32 center, Vec2Fix32 size)
         {
-            var halfSize = size * 0.5f;
+            var halfSize = Vec2Fix32.ShLRaw(size, 1);
             return new(center - halfSize, center + halfSize);
         }
 

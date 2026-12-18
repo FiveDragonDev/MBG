@@ -109,7 +109,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static Fixed32 FromSingle(float value)
         {
             if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
-            if (value > short.MaxValue || value < short.MinValue) throw new OverflowException();
+            if (value < MinValueF || value >= MaxValueF) throw new OverflowException();
             return new((int)(value * OneRaw));
         }
 
@@ -118,7 +118,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
             double raw = value * OneRaw;
-            if (raw >= int.MaxValue || raw <= int.MinValue) throw new OverflowException();
+            if (raw < MinValueD || raw >= MaxValueD) throw new OverflowException();
             return new((int)raw);
         }
 
@@ -168,7 +168,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public Fixed32 ToFixed32() => this;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Fixed64 ToFixed64() => new(Raw << FractionalBits);
+        public Fixed64 ToFixed64() => new((long)Raw << FractionalBits);
 
         #endregion
 
@@ -241,6 +241,18 @@ namespace MBG.Core.Mathematics.FixedPoint
 
             return new((int)quotient);
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed32 ShRBits(Fixed32 value, int shift) => new(unchecked(value.Bits >> shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed32 ShLBits(Fixed32 value, int shift) => new(unchecked(value.Bits << shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed32 ShRRaw(Fixed32 value, int shift) => new(unchecked(value.Raw >> shift));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed32 ShLRaw(Fixed32 value, int shift) => new(unchecked(value.Raw << shift));
 
         #endregion
 
