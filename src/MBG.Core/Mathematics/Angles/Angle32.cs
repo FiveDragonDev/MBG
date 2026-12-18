@@ -1,5 +1,4 @@
-﻿
-using MBG.Core.Mathematics.FixedPoint;
+﻿using MBG.Core.Mathematics.FixedPoint;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
