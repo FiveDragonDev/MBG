@@ -178,6 +178,9 @@ namespace MBG.Core.Mathematics.Angles
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static (double Sin, double Cos) SinCos(Angle32 value) => Math.SinCos(value.ToRadians());
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static double Sin(Angle32 value) => Math.Sin(value.ToRadians());
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

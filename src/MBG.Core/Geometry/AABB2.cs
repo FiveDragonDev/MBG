@@ -59,7 +59,7 @@ namespace MBG.Core.Geometry
         public Fixed64 Area64
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => IsEmpty ? Fixed64.Zero : Fixed64.FromRaw(Width.Raw * Height.Raw);
+            get => IsEmpty ? Fixed64.Zero : Fixed64.FromRaw((long)Width.Raw * Height.Raw);
         }
 
         public bool IsEmpty
@@ -93,7 +93,8 @@ namespace MBG.Core.Geometry
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static AABB2 FromCorners(Vec2Fix32 a, Vec2Fix32 b) => new(FixedMath.Min(a, b), FixedMath.Max(a, b));
+        public static AABB2 FromCorners(Vec2Fix32 a, Vec2Fix32 b) =>
+            new(FixedMath.Min(a, b), FixedMath.Max(a, b));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static AABB2 FromCenterSize(Vec2Fix32 center, Vec2Fix32 size)
@@ -188,6 +189,36 @@ namespace MBG.Core.Geometry
 
             intersection = new(FixedMath.Max(Min, other.Min), FixedMath.Min(Max, other.Max));
             return true;
+        }
+
+        public bool TryRayIntersect(in Ray2 ray, out Fixed32 tMin, out Fixed32 tMax)
+        {
+            tMin = Fixed32.Zero;
+            tMax = Fixed32.MaxValue;
+
+            if (!ClipSlab(ray.Origin.X, ray.Direction.X, Min.X, Max.X, ref tMin, ref tMax)) return false;
+            if (!ClipSlab(ray.Origin.Y, ray.Direction.Y, Min.Y, Max.Y, ref tMin, ref tMax)) return false;
+
+            return tMin <= tMax;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            static bool ClipSlab(Fixed32 origin, Fixed32 direction,
+                Fixed32 min, Fixed32 max, ref Fixed32 tMin, ref Fixed32 tMax)
+            {
+                if (direction.Raw == 0)
+                    return origin >= min && origin <= max;
+
+                var inv = Fixed32.One / direction;
+
+                var t1 = (min - origin) * inv;
+                var t2 = (max - origin) * inv;
+                if (t1 > t2) (t1, t2) = (t2, t1);
+
+                if (t1 > tMin) tMin = t1;
+                if (t2 < tMax) tMax = t2;
+
+                return tMin <= tMax;
+            }
         }
 
         #endregion

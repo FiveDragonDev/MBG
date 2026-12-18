@@ -1,4 +1,5 @@
-﻿using MBG.Core.Mathematics.FixedPoint;
+﻿using MBG.Core.Mathematics.Angles;
+using MBG.Core.Mathematics.FixedPoint;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -139,25 +140,46 @@ namespace MBG.Core.Mathematics.Vectors
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 Unpack(ulong value) => Unsafe.As<ulong, Vec2Fix32>(ref value);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromInt32(int x, int y) =>
             new(Fixed32.FromInt32(x), Fixed32.FromInt32(y));
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromUInt32(uint x, uint y) =>
             new(Fixed32.FromUInt32(x), Fixed32.FromUInt32(y));
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromInt64(long x, long y) =>
             new(Fixed32.FromInt64(x), Fixed32.FromInt64(y));
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromSingle(float x, float y) =>
             new(Fixed32.FromSingle(x), Fixed32.FromSingle(y));
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromDouble(double x, double y) =>
             new(Fixed32.FromDouble(x), Fixed32.FromDouble(y));
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromSystemVector2(Vector2 vector) => FromSingle(vector.X, vector.Y);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromDoubleSaturating(double x, double y) =>
             new(Fixed32.FromDoubleSaturating(x), Fixed32.FromDoubleSaturating(y));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vec2Fix32 FromPolar(Fixed32 length, Angle32 angle)
+        {
+            var (sin, cos) = Angle32.SinCos(angle);
+            return (Vec2Fix32)((double)length * cos, (double)length * sin);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vec2Fix32 FromAngle(Angle32 angle)
+        {
+            var (sin, cos) = Angle32.SinCos(angle);
+            return (Vec2Fix32)(cos, sin);
+        }
 
         #endregion
 
@@ -307,10 +329,10 @@ namespace MBG.Core.Mathematics.Vectors
 
         public Vec2Fix32 Normalized() => Normalized(this);
 
-        public static (Fixed32 Cos, Fixed32 Sin) CosSin(Vec2Fix32 value)
+        public static (Fixed32 Sin, Fixed32 Cos) SinCos(Vec2Fix32 value)
         {
             var norm = Normalized(value);
-            return (norm.X, norm.Y);
+            return (norm.Y, norm.X);
         }
         public static Fixed32 Cos(Vec2Fix32 value) => Normalized(value).X;
         public static Fixed32 Sin(Vec2Fix32 value) => Normalized(value).Y;

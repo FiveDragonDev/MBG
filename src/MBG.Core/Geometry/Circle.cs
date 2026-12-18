@@ -124,7 +124,7 @@ namespace MBG.Core.Geometry
         #region Intersection
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Intersects(in Circle other)
+        public bool Intersects(Circle other)
         {
             long r = (long)Radius.Raw + other.Radius.Raw;
 
