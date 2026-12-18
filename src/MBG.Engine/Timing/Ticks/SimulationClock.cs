@@ -3,7 +3,7 @@ using MBG.Engine.Timing.Sources;
 
 namespace MBG.Engine.Timing.Ticks
 {
-    public sealed class SimulationClock
+    public sealed class SimulationClock : IClock
     {
         public TickRate Rate => _rate;
         public TickContext Current => new(_tick, _rate.DeltaTime, Alpha);
