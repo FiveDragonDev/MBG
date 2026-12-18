@@ -118,7 +118,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
             double raw = value * OneRaw;
-            if (raw < MinValueD || raw >= MaxValueD) throw new OverflowException();
+            if (raw < int.MinValue || raw >= int.MaxValue) throw new OverflowException();
             return new((int)raw);
         }
 

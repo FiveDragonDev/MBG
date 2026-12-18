@@ -17,7 +17,8 @@ namespace MBG.Core.Geometry
         public Vec2Fix32 Center
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Vec2Fix32.ShRRaw(A + B, 1);
+            get => new(Fixed32.FromRaw((int)(((long)A.X.Raw + B.X.Raw) >> 1)),
+                Fixed32.FromRaw((int)(((long)A.Y.Raw + B.Y.Raw) >> 1)));
         }
 
         public AABB2 Bounds
@@ -54,7 +55,7 @@ namespace MBG.Core.Geometry
         #region Evaluation
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vec2Fix32 PointAt(Fixed32 t) => A + (B - A) * t;
+        public Vec2Fix32 PointAt(Fixed32 t) => Vec2Fix32.Lerp(A, B, t);
 
         #endregion
 
@@ -63,17 +64,17 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Contains(Vec2Fix32 point, Fixed32 tolerance)
         {
-            var ab = B - A;
-            var ap = point - A;
-
-            var d = Vec2Fix32.Dot(ab, ab);
-            if (d.Raw == 0) return Vec2Fix32.DistanceSquared(A, point) <= Fixed64.FromRaw(tolerance.Raw * tolerance.Raw);
-
-            var t = Vec2Fix32.Dot(ap, ab) * (Fixed32.One / d);
-            if (t < Fixed32.Zero || t > Fixed32.One) return false;
-
-            var closest = A + ab * t;
-            return Vec2Fix32.DistanceSquared(closest, point) <= Fixed64.FromRaw(tolerance.Raw * tolerance.Raw);
+            if (tolerance.Raw < 0) throw new ArgumentOutOfRangeException(nameof(tolerance));
+            long ax = (long)B.X.Raw - A.X.Raw, ay = (long)B.Y.Raw - A.Y.Raw;
+            long px = (long)point.X.Raw - A.X.Raw, py = (long)point.Y.Raw - A.Y.Raw;
+            UInt128 lengthSquared = GeometryMath.SquareSumRaw(ax, ay);
+            ulong toleranceSquared = (ulong)((long)tolerance.Raw * tolerance.Raw);
+            if (lengthSquared == 0) return GeometryMath.SquareSumRaw(px, py) <= toleranceSquared;
+            Int128 projection = (Int128)px * ax + (Int128)py * ay;
+            if (projection < 0 || (UInt128)projection > lengthSquared) return false;
+            UInt128 cross = (UInt128)Int128.Abs(GeometryMath.CrossRaw(px, py, ax, ay));
+            if (cross > ulong.MaxValue) return false;
+            return cross * cross <= toleranceSquared * lengthSquared;
         }
 
         #endregion

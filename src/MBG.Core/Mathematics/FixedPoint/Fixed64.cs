@@ -107,8 +107,8 @@ namespace MBG.Core.Mathematics.FixedPoint
             if (float.IsNaN(value) || float.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
 
-            float raw = MathF.Truncate((float)value * OneRaw);
-            if (raw < MinValueF || raw >= MaxValueF) throw new OverflowException();
+            double raw = (double)value * OneRaw;
+            if (raw < long.MinValue || raw >= (double)long.MaxValue + 1) throw new OverflowException();
             return new((long)raw);
         }
 
@@ -117,8 +117,8 @@ namespace MBG.Core.Mathematics.FixedPoint
             if (double.IsNaN(value) || double.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
 
-            double raw = Math.Truncate((double)value * OneRaw);
-            if (raw < MinValueD || raw >= MaxValueD) throw new OverflowException();
+            double raw = value * OneRaw;
+            if (raw < long.MinValue || raw >= (double)long.MaxValue + 1) throw new OverflowException();
             return new((long)raw);
         }
 
@@ -217,7 +217,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
 
             double product = left.Raw * (double)right;
-            if (product > long.MaxValue) return MaxValue;
+            if (product >= (double)long.MaxValue + 1) return MaxValue;
             if (product < long.MinValue) return MinValue;
 
             return new((long)product);
@@ -233,7 +233,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             if (right == 0) throw new DivideByZeroException();
 
             double quotient = left.Raw / (double)right;
-            if (quotient > long.MaxValue) return MaxValue;
+            if (quotient >= (double)long.MaxValue + 1) return MaxValue;
             if (quotient < long.MinValue) return MinValue;
 
             return new((long)quotient);
@@ -358,8 +358,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, provider, out double parsed))
             {
-                if (double.IsFinite(parsed) &&
-                    parsed >= MinValueD && parsed <= MaxValueD)
+                if (double.IsFinite(parsed) && parsed >= MinValueD && parsed < MaxValueD)
                 {
                     result = FromDouble(parsed);
                     return true;

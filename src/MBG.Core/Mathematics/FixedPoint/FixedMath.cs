@@ -11,7 +11,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static readonly Fixed32 Tau32 = Fixed32.FromDouble(Math.Tau);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Abs(Fixed32 value) => value.Raw < 0 ? -value : value;
+        public static Fixed32 Abs(Fixed32 value) => new(Math.Abs(value.Raw));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 Min(Fixed32 left, Fixed32 right) => left.Raw < right.Raw ? left : right;
@@ -31,15 +31,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static int Sign(Fixed32 value) => Math.Sign(value.Raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Floor(Fixed32 value)
-        {
-            int raw = value.Raw;
-            int remainder = raw & (Fixed32.OneRaw - 1);
-            if (remainder == 0) return value;
-
-            int integer = raw & unchecked((int)Fixed32.IntegerPartMask);
-            return new(integer);
-        }
+        public static Fixed32 Floor(Fixed32 value) => Fixed32.FromBits(value.Bits & Fixed32.IntegerPartMask);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 Ceiling(Fixed32 value)
@@ -71,7 +63,7 @@ namespace MBG.Core.Mathematics.FixedPoint
 
             if (fraction >= Fixed32.HalfRaw) integer += raw < 0 ? -1 : 1;
 
-            return Fixed32.FromInt32(integer);
+            return integer > short.MaxValue ? Fixed32.MaxValue : Fixed32.FromInt32(integer);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -87,7 +79,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (maxDelta.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxDelta));
 
-            long delta = target.Raw - current.Raw;
+            long delta = (long)target.Raw - current.Raw;
 
             if (Math.Abs(delta) <= maxDelta.Raw) return target;
 
@@ -98,7 +90,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value.Raw == 0) return Fixed32.Zero;
-            return Fixed32.FromDouble(Math.Sqrt(value.Raw * Fixed32.EpsilonD));
+            return Fixed32.FromRaw((int)SqrtRaw((ulong)value.Raw << Fixed32.FractionalBits));
         }
 
         #endregion
@@ -109,7 +101,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static readonly Fixed64 Tau64 = Fixed64.FromDouble(Math.Tau);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Abs(Fixed64 value) => value.Raw < 0 ? -value : value;
+        public static Fixed64 Abs(Fixed64 value) => new(Math.Abs(value.Raw));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 Min(Fixed64 left, Fixed64 right) => left.Raw < right.Raw ? left : right;
@@ -129,15 +121,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static int Sign(Fixed64 value) => Math.Sign(value.Raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Floor(Fixed64 value)
-        {
-            long raw = value.Raw;
-            long remainder = raw & (Fixed64.OneRaw - 1);
-            if (remainder == 0) return value;
-
-            long integer = raw & unchecked((long)Fixed64.IntegerPartMask);
-            return new(integer);
-        }
+        public static Fixed64 Floor(Fixed64 value) => Fixed64.FromBits(value.Bits & Fixed64.IntegerPartMask);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 Ceiling(Fixed64 value)
@@ -148,9 +132,8 @@ namespace MBG.Core.Mathematics.FixedPoint
 
             long integer = raw & unchecked((long)Fixed64.IntegerPartMask);
 
-            Int128 candidate = (Int128)integer + Fixed64.OneRaw;
-            if (candidate > long.MaxValue) return Fixed64.MaxValue;
-            return new((long)candidate);
+            if (integer == (long.MaxValue & unchecked((long)Fixed64.IntegerPartMask))) return Fixed64.MaxValue;
+            return new(integer + Fixed64.OneRaw);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -169,7 +152,7 @@ namespace MBG.Core.Mathematics.FixedPoint
 
             if (fraction >= Fixed64.HalfRaw) integer += raw < 0 ? -1 : 1;
 
-            return Fixed64.FromInt64(integer);
+            return integer > int.MaxValue ? Fixed64.MaxValue : Fixed64.FromInt64(integer);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -185,7 +168,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (maxDelta.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxDelta));
 
-            Int128 delta = target.Raw - current.Raw;
+            Int128 delta = (Int128)target.Raw - current.Raw;
 
             if (Int128.Abs(delta) <= maxDelta.Raw) return target;
 
@@ -196,28 +179,22 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value.Raw == 0) return Fixed64.Zero;
-            return Fixed64.FromDouble(Math.Sqrt(value.Raw * Fixed64.EpsilonD));
+            return Fixed64.FromRaw((long)(Math.Sqrt(value.Raw * Fixed64.EpsilonD) * Fixed64.OneRaw));
         }
         public static Fixed64 Sqrt(Fixed64 value)
         {
             if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value.Raw == 0) return Fixed64.Zero;
 
-            UInt128 n = (UInt128)(ulong)value.Raw << Fixed64.FractionalBits;
+            return new((long)SqrtRaw((UInt128)(ulong)value.Raw << Fixed64.FractionalBits));
+        }
 
-            int bits = 128 - (int)UInt128.LeadingZeroCount(n);
-            UInt128 x = (UInt128)1 << ((bits + 1) / 2);
-
-            while (true)
-            {
-                UInt128 y = (x + n / x) >> 1;
-                if (y >= x) break;
-                x = y;
-            }
-
-            while (x * x > n) x--;
-
-            return new((long)x);
+        internal static ulong SqrtRaw(UInt128 value)
+        {
+            ulong root = (ulong)Math.Sqrt((double)value);
+            while ((UInt128)root * root > value) root--;
+            while ((UInt128)(root + 1) * (root + 1) <= value) root++;
+            return root;
         }
 
         #endregion

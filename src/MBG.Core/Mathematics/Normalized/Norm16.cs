@@ -128,10 +128,10 @@ namespace MBG.Core.Mathematics.Normalized
         public Norm16 ToNorm16() => this;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Fixed32 ToFixed32() => Bits * Epsilon32;
+        public Fixed32 ToFixed32() => Fixed32.FromRaw(Bits + (Bits == OneRaw ? 1 : 0));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Fixed64 ToFixed64() => Bits * Epsilon64;
+        public Fixed64 ToFixed64() => Fixed64.FromRaw(Bits * 65537L + (Bits == OneRaw ? 1 : 0));
 
         #endregion
 
@@ -165,6 +165,7 @@ namespace MBG.Core.Mathematics.Normalized
         public static Norm16 operator /(Norm16 left, Norm16 right)
         {
             if (right.Bits == 0) throw new DivideByZeroException();
+            if (left.Bits >= right.Bits) return One;
             uint value = (uint)left.Bits * OneRaw / right.Bits;
             return new((ushort)(value > OneRaw ? OneRaw : value));
         }

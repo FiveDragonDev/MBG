@@ -79,34 +79,42 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Circle FromCenterPoint(Vec2Fix32 center, Vec2Fix32 point)
         {
-            var sqr = Vec2Fix32.DistanceSquared(center, point);
-            var r = FixedMath.Sqrt64Fast(sqr);
+            var r = Vec2Fix32.Distance(center, point);
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(r, Fixed64.Zero);
-            return new(center, (Fixed32)r);
+            return new(center, Fixed32.FromRaw(checked((int)(r.Raw >> 16))));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Circle FromDiameter(Vec2Fix32 center, Fixed32 diameter) =>
-            new(center, Fixed32.ShRRaw(diameter, 1));
+            FromCenterRadius(center, Fixed32.ShRRaw(diameter, 1));
 
         #endregion
 
         #region Containment
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(Vec2Fix32 point) => Vec2Fix32.DistanceSquared(Center, point) <= SqrRadius64;
+        public bool Contains(Vec2Fix32 point)
+        {
+            long r = Radius.Raw;
+            long dx = (long)Center.X.Raw - point.X.Raw;
+            if (dx > r || dx < -r) return false;
+            long dy = (long)Center.Y.Raw - point.Y.Raw;
+            if (dy > r || dy < -r) return false;
+            return dx * dx <= r * r - dy * dy;
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Contains(Circle other)
         {
             long dr = (long)Radius.Raw - other.Radius.Raw;
             if (dr < 0) return false;
-            return Vec2Fix32.DistanceSquared(Center, other.Center) <= Fixed64.FromRaw(dr * dr);
+            return GeometryMath.DistanceSquaredRaw(Center, other.Center) <= (ulong)(dr * dr);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Contains(in AABB2 box)
         {
+            if (box.IsEmpty) return false;
             long dxMin = (long)Center.X.Raw - box.Min.X.Raw;
             long dxMax = (long)Center.X.Raw - box.Max.X.Raw;
             long dyMin = (long)Center.Y.Raw - box.Min.Y.Raw;
@@ -117,7 +125,7 @@ namespace MBG.Core.Geometry
 
             long r = Radius.Raw;
             if (dx > r || dy > r) return false;
-            return dx * dx + dy * dy <= r * r;
+            return dx * dx <= r * r - dy * dy;
         }
 
         #endregion
@@ -135,7 +143,10 @@ namespace MBG.Core.Geometry
             long dy = (long)Center.Y.Raw - other.Center.Y.Raw;
             if (dy > r || dy < -r) return false;
 
-            return dx * dx + dy * dy <= r * r;
+            // Each square fits UInt64 after the axial rejection, but their sum may not.
+            ulong r2 = (ulong)r * (ulong)r;
+            ulong dy2 = (ulong)(dy * (Int128)dy);
+            return (UInt128)((Int128)dx * dx) <= r2 - dy2;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -149,10 +160,14 @@ namespace MBG.Core.Geometry
         public Circle Translate(Vec2Fix32 offset) => new(Center + offset, Radius);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Circle Scale(Fixed32 factor) => new(new(Center.X * factor, Center.Y * factor), Radius * factor);
+        public Circle Scale(Fixed32 factor)
+        {
+            Fixed32 magnitude = factor.Raw < 0 ? Fixed32.SubtractChecked(Fixed32.Zero, factor) : factor;
+            return FromCenterRadius(Center * factor, Fixed32.MultiplyChecked(Radius, magnitude));
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Circle Expand(Fixed32 margin) => new(Center, Radius + margin);
+        public Circle Expand(Fixed32 margin) => FromCenterRadius(Center, Fixed32.AddChecked(Radius, margin));
 
         #endregion
 

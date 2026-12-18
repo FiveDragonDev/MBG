@@ -19,13 +19,15 @@ namespace MBG.Core.Geometry
         public Vec2Fix32 Center
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Min + Vec2Fix32.ShRRaw(Max - Min, 1);
+            get => new(Fixed32.FromRaw((int)(((long)Min.X.Raw + Max.X.Raw) >> 1)),
+                Fixed32.FromRaw((int)(((long)Min.Y.Raw + Max.Y.Raw) >> 1)));
         }
 
         public Vec2Fix32 HalfSize
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Vec2Fix32.ShRRaw(Max - Min, 1);
+            get => new(Fixed32.FromRaw((int)(((long)Max.X.Raw - Min.X.Raw) >> 1)),
+                Fixed32.FromRaw((int)(((long)Max.Y.Raw - Min.Y.Raw) >> 1)));
         }
         public Vec2Fix32 Size
         {
@@ -59,7 +61,8 @@ namespace MBG.Core.Geometry
         public Fixed64 Area64
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => IsEmpty ? Fixed64.Zero : Fixed64.FromRaw((long)Width.Raw * Height.Raw);
+            get => IsEmpty ? Fixed64.Zero : Fixed64.FromRaw(checked(
+                ((long)Max.X.Raw - Min.X.Raw) * ((long)Max.Y.Raw - Min.Y.Raw)));
         }
 
         public bool IsEmpty
@@ -99,7 +102,8 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static AABB2 FromCenterSize(Vec2Fix32 center, Vec2Fix32 size)
         {
-            var halfSize = Vec2Fix32.ShLRaw(size, 1);
+            if (size.HasNegativeComponent) throw new ArgumentOutOfRangeException(nameof(size));
+            var halfSize = Vec2Fix32.ShRRaw(size, 1);
             return new(center - halfSize, center + halfSize);
         }
 
@@ -138,11 +142,15 @@ namespace MBG.Core.Geometry
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Contains(in AABB2 other) =>
-            other.Min.X >= Min.X && other.Max.X <= Max.X &&
+            !other.IsEmpty && other.Min.X >= Min.X && other.Max.X <= Max.X &&
             other.Min.Y >= Min.Y && other.Max.Y <= Max.Y;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(Circle other) => Contains(other.Bounds);
+        public bool Contains(Circle other) => !IsEmpty &&
+            (long)other.Center.X.Raw - other.Radius.Raw >= Min.X.Raw &&
+            (long)other.Center.X.Raw + other.Radius.Raw <= Max.X.Raw &&
+            (long)other.Center.Y.Raw - other.Radius.Raw >= Min.Y.Raw &&
+            (long)other.Center.Y.Raw + other.Radius.Raw <= Max.Y.Raw;
 
         #endregion
 
@@ -150,12 +158,13 @@ namespace MBG.Core.Geometry
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Intersects(in AABB2 other) =>
-            Min.X <= other.Max.X && Max.X >= other.Min.X &&
+            !IsEmpty && !other.IsEmpty && Min.X <= other.Max.X && Max.X >= other.Min.X &&
             Min.Y <= other.Max.Y && Max.Y >= other.Min.Y;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Intersects(in Circle circle)
         {
+            if (IsEmpty) return false;
             long r = circle.Radius.Raw;
 
             long dx = 0;
@@ -196,6 +205,8 @@ namespace MBG.Core.Geometry
             tMin = Fixed32.Zero;
             tMax = Fixed32.MaxValue;
 
+            if (IsEmpty) return false;
+
             if (!ClipSlab(ray.Origin.X, ray.Direction.X, Min.X, Max.X, ref tMin, ref tMax)) return false;
             if (!ClipSlab(ray.Origin.Y, ray.Direction.Y, Min.Y, Max.Y, ref tMin, ref tMax)) return false;
 
@@ -208,14 +219,13 @@ namespace MBG.Core.Geometry
                 if (direction.Raw == 0)
                     return origin >= min && origin <= max;
 
-                var inv = Fixed32.One / direction;
-
-                var t1 = (min - origin) * inv;
-                var t2 = (max - origin) * inv;
+                long t1 = (((long)min.Raw - origin.Raw) << 16) / direction.Raw;
+                long t2 = (((long)max.Raw - origin.Raw) << 16) / direction.Raw;
                 if (t1 > t2) (t1, t2) = (t2, t1);
 
-                if (t1 > tMin) tMin = t1;
-                if (t2 < tMax) tMax = t2;
+                if (t1 > tMax.Raw || t2 < tMin.Raw) return false;
+                if (t1 > tMin.Raw) tMin = Fixed32.FromRaw((int)t1);
+                if (t2 < tMax.Raw) tMax = Fixed32.FromRaw((int)t2);
 
                 return tMin <= tMax;
             }
@@ -242,12 +252,12 @@ namespace MBG.Core.Geometry
         public AABB2 Translate(Vec2Fix32 offset) => FromMinMaxUnsafe(Min + offset, Max + offset);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public AABB2 Scale(Vec2Fix32 factor) => FromMinMaxUnsafe(
+        public AABB2 Scale(Vec2Fix32 factor) => IsEmpty ? Empty : FromCorners(
             new(Min.X * factor.X, Min.Y * factor.Y),
             new(Max.X * factor.X, Max.Y * factor.Y));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public AABB2 Scale(Fixed32 factor) => FromMinMaxUnsafe(
+        public AABB2 Scale(Fixed32 factor) => IsEmpty ? Empty : FromCorners(
             new(Min.X * factor, Min.Y * factor),
             new(Max.X * factor, Max.Y * factor));
 
@@ -270,7 +280,7 @@ namespace MBG.Core.Geometry
                 point.X.Raw > Max.X.Raw ? (long)point.X.Raw - Max.X.Raw : 0;
             long dy = point.Y.Raw < Min.Y.Raw ? (long)Min.Y.Raw - point.Y.Raw :
                 point.Y.Raw > Max.Y.Raw ? (long)point.Y.Raw - Max.Y.Raw : 0;
-            return Fixed64.FromRaw(dx * dx + dy * dy);
+            return Fixed64.FromRaw(checked(dx * dx + dy * dy));
         }
 
         #endregion

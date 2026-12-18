@@ -42,9 +42,10 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Ray2 FromPoints(Vec2Fix32 from, Vec2Fix32 to)
         {
-            var dir = to - from;
-            if (dir.SqrLength == 0) throw new ArgumentException("Ray direction must be non-zero.");
-            return new(from, dir.Normalized());
+            long x = (long)to.X.Raw - from.X.Raw, y = (long)to.Y.Raw - from.Y.Raw;
+            if ((x | y) == 0) throw new ArgumentException("Ray direction must be non-zero.");
+            double inverseLength = 1 / Math.Sqrt((double)x * x + (double)y * y);
+            return new(from, Vec2Fix32.FromDouble(x * inverseLength, y * inverseLength));
         }
 
         #endregion
@@ -63,35 +64,30 @@ namespace MBG.Core.Geometry
             box.TryRayIntersect(in this, out t, out tMax);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryIntersect(in Ray2 other, out Fixed32 t1, out Fixed32 t2)
-        {
-            t1 = t2 = default;
+        public bool TryIntersect(in Ray2 other, out Fixed32 t1, out Fixed32 t2) =>
+            IntersectParameters(other.Origin, other.Direction.X.Raw,
+                other.Direction.Y.Raw, false, out t1, out t2);
 
-            var det = Vec2Fix32.Cross(Direction, other.Direction);
-            if (det.Raw == 0) return false;
+        public bool TryIntersectSegment(in Seg2 segment, out Fixed32 t, out Fixed32 s) =>
+            IntersectParameters(segment.A, (long)segment.B.X.Raw - segment.A.X.Raw,
+                (long)segment.B.Y.Raw - segment.A.Y.Raw, true, out t, out s);
 
-            var diff = other.Origin - Origin;
-            t1 = Vec2Fix32.Cross(diff, other.Direction) * (Fixed32.One / det);
-            t2 = Vec2Fix32.Cross(diff, Direction) * (Fixed32.One / det);
-
-            return t1 >= Fixed32.Zero && t2 >= Fixed32.Zero;
-        }
-
-        public bool TryIntersectSegment(in Seg2 segment, out Fixed32 t, out Fixed32 s)
+        private bool IntersectParameters(Vec2Fix32 origin, long x, long y, bool segment,
+            out Fixed32 t, out Fixed32 s)
         {
             t = s = default;
-            
-            var segDir = segment.B - segment.A;
-            var det = Vec2Fix32.Cross(Direction, segDir);
-            if (det.Raw == 0) return false;
-
-            var diff = segment.A - Origin;
-            var inv = Fixed32.One / det;
-            
-            t = Vec2Fix32.Cross(diff, segDir) * inv;
-            s = Vec2Fix32.Cross(diff, Direction) * inv;
-
-            return t >= Fixed32.Zero && s >= Fixed32.Zero && s <= Fixed32.One;
+            Int128 determinant = GeometryMath.CrossRaw(Direction.X.Raw, Direction.Y.Raw, x, y);
+            if (determinant == 0) return false;
+            long dx = (long)origin.X.Raw - Origin.X.Raw, dy = (long)origin.Y.Raw - Origin.Y.Raw;
+            Int128 tn = GeometryMath.CrossRaw(dx, dy, x, y);
+            Int128 sn = GeometryMath.CrossRaw(dx, dy, Direction.X.Raw, Direction.Y.Raw);
+            if (determinant < 0) { determinant = -determinant; tn = -tn; sn = -sn; }
+            if (tn < 0 || sn < 0 || (segment && sn > determinant)) return false;
+            Int128 tr = (tn << 16) / determinant, sr = (sn << 16) / determinant;
+            if (tr > int.MaxValue || sr > int.MaxValue) return false;
+            t = Fixed32.FromRaw((int)tr);
+            s = Fixed32.FromRaw((int)sr);
+            return true;
         }
 
         #endregion
@@ -112,14 +108,14 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Contains(Vec2Fix32 point, Fixed32 tolerance)
         {
-            var rel = point - Origin;
-            if (Vec2Fix32.Dot(rel, Direction) < Fixed32.Zero) return false;
-
-            long c = FixedMath.Abs(Vec2Fix32.Cross(rel, Direction)).Raw;
-            long t = tolerance.Raw;
-            long dLen2 = ((long)Direction.X.Raw * Direction.X.Raw) + ((long)Direction.Y.Raw * Direction.Y.Raw);
-
-            return c * c <= t * t * dLen2;
+            if (tolerance.Raw < 0) throw new ArgumentOutOfRangeException(nameof(tolerance));
+            long x = (long)point.X.Raw - Origin.X.Raw, y = (long)point.Y.Raw - Origin.Y.Raw;
+            long dx = Direction.X.Raw, dy = Direction.Y.Raw;
+            if ((dx | dy) == 0) return false;
+            if ((Int128)x * dx + (Int128)y * dy < 0) return false;
+            UInt128 cross = (UInt128)Int128.Abs(GeometryMath.CrossRaw(x, y, dx, dy));
+            if (cross > ulong.MaxValue) return false;
+            return cross * cross <= (UInt128)((long)tolerance.Raw * tolerance.Raw) * GeometryMath.SquareSumRaw(dx, dy);
         }
 
         #endregion

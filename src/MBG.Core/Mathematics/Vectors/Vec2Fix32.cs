@@ -64,7 +64,7 @@ namespace MBG.Core.Mathematics.Vectors
         public Fixed32 Length
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => FixedMath.Sqrt(X * X + Y * Y);
+            get => Fixed32.FromRaw(checked((int)(Length64.Raw >> 16)));
         }
 
         public Fixed64 SqrLength64
@@ -73,7 +73,7 @@ namespace MBG.Core.Mathematics.Vectors
             get
             {
                 long x = X.Raw, y = Y.Raw;
-                return Fixed64.FromRaw(x * x + y * y);
+                return Fixed64.FromRaw(checked(x * x + y * y));
             }
         }
         public Fixed64 Length64
@@ -82,7 +82,8 @@ namespace MBG.Core.Mathematics.Vectors
             get
             {
                 long x = X.Raw, y = Y.Raw;
-                return FixedMath.Sqrt(Fixed64.FromRaw(x * x + y * y));
+                UInt128 squared = (UInt128)(x * x) + (ulong)(y * y);
+                return Fixed64.FromRaw((long)FixedMath.SqrtRaw(squared << 32));
             }
         }
         public Fixed64 Length64Fast
@@ -91,7 +92,8 @@ namespace MBG.Core.Mathematics.Vectors
             get
             {
                 long x = X.Raw, y = Y.Raw;
-                return FixedMath.Sqrt64Fast(Fixed64.FromRaw(x * x + y * y));
+                double squared = (double)x * x + (double)y * y;
+                return Fixed64.FromRaw((long)(Math.Sqrt(squared) * Fixed32.OneRaw));
             }
         }
 
@@ -106,7 +108,7 @@ namespace MBG.Core.Mathematics.Vectors
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vec2Fix32(ulong bits) => (X, Y) = Unsafe.As<ulong, Vec2Fix32>(ref bits);
+        public Vec2Fix32(ulong bits) => this = Unsafe.BitCast<ulong, Vec2Fix32>(bits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Vec2Fix32(Fixed32 x, Fixed32 y)
@@ -123,7 +125,7 @@ namespace MBG.Core.Mathematics.Vectors
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vec2Fix32 Unpack(ulong value) => Unsafe.As<ulong, Vec2Fix32>(ref value);
+        public static Vec2Fix32 Unpack(ulong value) => Unsafe.BitCast<ulong, Vec2Fix32>(value);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 FromInt32(int x, int y) =>
@@ -174,7 +176,7 @@ namespace MBG.Core.Mathematics.Vectors
         public void Deconstruct(out Fixed32 x, out Fixed32 y) => (x, y) = (X, Y);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ulong Pack(Vec2Fix32 value) => Unsafe.As<Vec2Fix32, ulong>(ref value);
+        public static ulong Pack(Vec2Fix32 value) => Unsafe.BitCast<Vec2Fix32, ulong>(value);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public (int X, int Y) ToInt32() => (X.ToInt32(), Y.ToInt32());
@@ -270,11 +272,11 @@ namespace MBG.Core.Mathematics.Vectors
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 AddChecked(Vec2Fix32 left, Vec2Fix32 right) =>
-            new(checked(left.X + right.X), checked(left.Y + right.Y));
+            new(Fixed32.AddChecked(left.X, right.X), Fixed32.AddChecked(left.Y, right.Y));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 SubtractChecked(Vec2Fix32 left, Vec2Fix32 right) =>
-            new(checked(left.X - right.X), checked(left.Y - right.Y));
+            new(Fixed32.SubtractChecked(left.X, right.X), Fixed32.SubtractChecked(left.Y, right.Y));
 
         #endregion
 
@@ -352,23 +354,33 @@ namespace MBG.Core.Mathematics.Vectors
         {
             long dx = a.X.Raw - (long)b.X.Raw;
             long dy = a.Y.Raw - (long)b.Y.Raw;
-            return Fixed64.FromRaw(dx * dx + dy * dy);
+            return Fixed64.FromRaw(checked(dx * dx + dy * dy));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Distance(Vec2Fix32 a, Vec2Fix32 b) => FixedMath.Sqrt(DistanceSquared(a, b));
+        public static Fixed64 Distance(Vec2Fix32 a, Vec2Fix32 b)
+        {
+            long dx = (long)a.X.Raw - b.X.Raw, dy = (long)a.Y.Raw - b.Y.Raw;
+            UInt128 squared = (UInt128)((Int128)dx * dx) + (UInt128)((Int128)dy * dy);
+            return Fixed64.FromRaw((long)FixedMath.SqrtRaw(squared << 32));
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 DistanceFast(Vec2Fix32 a, Vec2Fix32 b) => FixedMath.Sqrt64Fast(DistanceSquared(a, b));
+        public static Fixed64 DistanceFast(Vec2Fix32 a, Vec2Fix32 b)
+        {
+            double dx = (long)a.X.Raw - b.X.Raw, dy = (long)a.Y.Raw - b.Y.Raw;
+            return Fixed64.FromRaw((long)(Math.Sqrt(dx * dx + dy * dy) * Fixed32.OneRaw));
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 Project(Vec2Fix32 value, Vec2Fix32 onto)
         {
-            Fixed32 denominator = Dot(onto, onto);
-            if (denominator.IsZero) return Zero;
-
-            Fixed32 scale = Dot(value, onto) / denominator;
-            return onto * scale;
+            long x = onto.X.Raw, y = onto.Y.Raw;
+            Int128 denominator = (Int128)x * x + (Int128)y * y;
+            if (denominator == 0) return Zero;
+            Int128 numerator = (Int128)value.X.Raw * x + (Int128)value.Y.Raw * y;
+            return new(Fixed32.FromRaw(checked((int)(x * numerator / denominator))),
+                Fixed32.FromRaw(checked((int)(y * numerator / denominator))));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -383,17 +395,7 @@ namespace MBG.Core.Mathematics.Vectors
         {
             if (maxLength.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxLength));
 
-            Fixed64 sqrLength = value.SqrLength64;
-            Fixed64 maxSquared = Fixed64.FromRaw(maxLength.Raw * maxLength.Raw);
-
-            if (sqrLength <= maxSquared) return value;
-
-            Fixed64 length = FixedMath.Sqrt(sqrLength);
-            if (length.Raw == 0) return Zero;
-
-            Fixed32 scale = (Fixed32)((Fixed64)maxLength / length);
-
-            return value * scale;
+            return MoveTowards(Zero, value, maxLength);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -401,22 +403,20 @@ namespace MBG.Core.Mathematics.Vectors
         {
             if (maxDistanceDelta.Raw < 0) throw new ArgumentOutOfRangeException(nameof(maxDistanceDelta));
 
-            Vec2Fix32 delta = target - current;
-            Fixed64 distanceSquared = delta.SqrLength64;
-            Fixed64 maxSquared = (Fixed64)maxDistanceDelta * (Fixed64)maxDistanceDelta;
-
-            if (distanceSquared <= maxSquared) return target;
-
-            Fixed64 distance = FixedMath.Sqrt(distanceSquared);
-            if (distance.Raw == 0) return target;
-
-            Fixed32 scale = (Fixed32)((Fixed64)maxDistanceDelta / distance);
-
-            return current + delta * scale;
+            long dx = (long)target.X.Raw - current.X.Raw;
+            long dy = (long)target.Y.Raw - current.Y.Raw;
+            UInt128 squared = (UInt128)((Int128)dx * dx) + (UInt128)((Int128)dy * dy);
+            ulong maxSquared = (ulong)((long)maxDistanceDelta.Raw * maxDistanceDelta.Raw);
+            if (squared <= maxSquared) return target;
+            ulong length = FixedMath.SqrtRaw(squared << 32);
+            Int128 numerator = (Int128)maxDistanceDelta.Raw << 16;
+            return new(Fixed32.FromRaw((int)(current.X.Raw + dx * numerator / length)),
+                Fixed32.FromRaw((int)(current.Y.Raw + dy * numerator / length)));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vec2Fix32 Lerp(Vec2Fix32 a, Vec2Fix32 b, Fixed32 t) => a + ((b - a) * t);
+        public static Vec2Fix32 Lerp(Vec2Fix32 a, Vec2Fix32 b, Fixed32 t) =>
+            new(FixedMath.Lerp(a.X, b.X, t), FixedMath.Lerp(a.Y, b.Y, t));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 LerpClamped(Vec2Fix32 a, Vec2Fix32 b, Fixed32 t)
