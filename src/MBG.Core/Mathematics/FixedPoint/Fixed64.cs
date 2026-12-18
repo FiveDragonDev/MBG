@@ -140,6 +140,9 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 FromTimeSpan(TimeSpan timeSpan) => timeSpan.Ticks * (One / TimeSpan.TicksPerSecond);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 FromFixed32(Fixed32 value) => new((long)value.Raw << Fixed32.FractionalBits);
 
         #endregion
