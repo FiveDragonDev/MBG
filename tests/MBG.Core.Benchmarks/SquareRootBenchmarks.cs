@@ -5,7 +5,7 @@ namespace MBG.Core.Benchmarks
 {
     [MemoryDiagnoser]
     [InProcess]
-    public sealed class SquareRootBenchmarks
+    public class SquareRootBenchmarks
     {
         private readonly Fixed64[] values = [.. Enumerable.Range(0, 256).Select(static i => Fixed64.FromRaw(i == 0 ? 1 : long.MaxValue / 256 * i))];
 
