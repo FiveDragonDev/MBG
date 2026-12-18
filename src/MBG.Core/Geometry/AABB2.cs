@@ -19,7 +19,7 @@ namespace MBG.Core.Geometry
         public Vec2Fix32 Center
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => (Min + Max) * 0.5f;
+            get => (Min+ Max) * 0.5f;
         }
         public Vec2Fix32 HalfSize
         {
@@ -59,7 +59,7 @@ namespace MBG.Core.Geometry
 
         #endregion
 
-        public Vec2Fix32 Min { get; }
+        public Vec2Fix32 Min{ get; }
         public Vec2Fix32 Max { get; }
 
         #region Construction
@@ -67,7 +67,7 @@ namespace MBG.Core.Geometry
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private AABB2(Vec2Fix32 min, Vec2Fix32 max)
         {
-            Min = min;
+            Min= min;
             Max = max;
         }
 
@@ -140,11 +140,11 @@ namespace MBG.Core.Geometry
         public AABB2 Expand(Fixed32 margin)
         {
             Vec2Fix32 v = new(margin);
-            return new(Min - v, Max + v);
+            return new(Min- v, Max + v);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public AABB2 Union(in AABB2 other) => new(FixedMath.Min(Min, other.Min), FixedMath.Max(Max, other.Max));
+        public AABB2 Union(AABB2 other) => new(FixedMath.Min(Min, other.Min), FixedMath.Max(Max, other.Max));
 
         #endregion
 
@@ -157,7 +157,7 @@ namespace MBG.Core.Geometry
         public static bool operator !=(AABB2 a, AABB2 b) => !a.Equals(b);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Equals(AABB2 other) => Min == other.Min && Max == other.Max;
+        public bool Equals(AABB2 other) => Min== other.Min&& Max == other.Max;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override bool Equals(object? obj) => obj is AABB2 other && Equals(other);

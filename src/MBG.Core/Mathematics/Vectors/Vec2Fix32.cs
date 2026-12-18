@@ -42,20 +42,36 @@ namespace MBG.Core.Mathematics.Vectors
             get => Pack(this);
         }
 
-        public uint XBits => X.Bits;
-        public uint YBits => Y.Bits;
+        public uint XBits
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => X.Bits;
+        }
+        public uint YBits
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => Y.Bits;
+        }
 
-        public int XRaw => X.Raw;
-        public int YRaw => Y.Raw;
+        public int XRaw
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => X.Raw;
+        }
+        public int YRaw
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => Y.Raw;
+        }
 
         public bool IsZero => (XBits | YBits) == 0;
-        public bool HasNegativeComponent => (X.Raw | Y.Raw) < 0;
-        public bool HasPositiveComponent => (X.Raw | Y.Raw) > 0;
+        public bool HasNegativeComponent => (XRaw | YRaw) < 0;
+        public bool HasPositiveComponent => XRaw > 0 || YRaw > 0;
 
-        public bool IsInFirstQuadrant => X.Raw > 0 && Y.Raw > 0;
-        public bool IsInSecondQuadrant => X.Raw < 0 && Y.Raw > 0;
-        public bool IsInThirdQuadrant => (X.Raw & Y.Raw) < 0;
-        public bool IsInFourthQuadrant => X.Raw > 0 && Y.Raw < 0;
+        public bool IsInFirstQuadrant => XRaw > 0 && YRaw > 0;
+        public bool IsInSecondQuadrant => XRaw < 0 && YRaw > 0;
+        public bool IsInThirdQuadrant => (XRaw & YRaw) < 0;
+        public bool IsInFourthQuadrant => XRaw > 0 && YRaw < 0;
 
         public bool IsOnXAxis => YBits == 0;
         public bool IsOnYAxis => XBits == 0;
@@ -78,7 +94,7 @@ namespace MBG.Core.Mathematics.Vectors
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vec2Fix32(in ulong bits)
+        public Vec2Fix32(ulong bits)
         {
             X = Fixed32.FromBits((uint)bits);
             Y = Fixed32.FromBits((uint)(bits >> ComponentBitSize));
@@ -101,25 +117,25 @@ namespace MBG.Core.Mathematics.Vectors
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 Unpack(ulong value) => Unsafe.As<ulong, Vec2Fix32>(ref value);
 
-        public static Vec2Fix32 FromInt32(in int x, in int y) =>
-            new(Fixed32.FromInt32(in x), Fixed32.FromInt32(in y));
+        public static Vec2Fix32 FromInt32(int x, int y) =>
+            new(Fixed32.FromInt32(x), Fixed32.FromInt32(y));
 
-        public static Vec2Fix32 FromUInt32(in uint x, in uint y) =>
-            new(Fixed32.FromUInt32(in x), Fixed32.FromUInt32(in y));
+        public static Vec2Fix32 FromUInt32(uint x, uint y) =>
+            new(Fixed32.FromUInt32(x), Fixed32.FromUInt32(y));
 
-        public static Vec2Fix32 FromInt64(in long x, in long y) =>
-            new(Fixed32.FromInt64(in x), Fixed32.FromInt64(in y));
+        public static Vec2Fix32 FromInt64(long x, long y) =>
+            new(Fixed32.FromInt64(x), Fixed32.FromInt64(y));
 
-        public static Vec2Fix32 FromSingle(in float x, in float y) =>
-            new(Fixed32.FromSingle(in x), Fixed32.FromSingle(in y));
+        public static Vec2Fix32 FromSingle(float x, float y) =>
+            new(Fixed32.FromSingle(x), Fixed32.FromSingle(y));
 
-        public static Vec2Fix32 FromDouble(in double x, in double y) =>
-            new(Fixed32.FromDouble(in x), Fixed32.FromDouble(in y));
+        public static Vec2Fix32 FromDouble(double x, double y) =>
+            new(Fixed32.FromDouble(x), Fixed32.FromDouble(y));
 
-        public static Vec2Fix32 FromSystemVector2(in Vector2 vector) => FromSingle(in vector.X, in vector.Y);
+        public static Vec2Fix32 FromSystemVector2(Vector2 vector) => FromSingle(vector.X, vector.Y);
 
-        public static Vec2Fix32 FromDoubleSaturating(in double x, in double y) =>
-            new(Fixed32.FromDoubleSaturating(in x), Fixed32.FromDoubleSaturating(in y));
+        public static Vec2Fix32 FromDoubleSaturating(double x, double y) =>
+            new(Fixed32.FromDoubleSaturating(x), Fixed32.FromDoubleSaturating(y));
 
         #endregion
 
@@ -150,7 +166,7 @@ namespace MBG.Core.Mathematics.Vectors
         public Vector2 ToSystemVector2() => new(X.ToSingle(), Y.ToSingle());
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vec2Fix32 ToVector2F64() => this;
+        public Vec2Fix32 ToVec2Fix32() => this;
 
         #endregion
 
@@ -237,18 +253,18 @@ namespace MBG.Core.Mathematics.Vectors
         public override bool Equals(object? obj) => obj is Vec2Fix32 other && Equals(other);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public override int GetHashCode() => X.Raw ^ Y.Raw;
+        public override int GetHashCode() => XRaw ^ YRaw;
 
         #endregion
 
         #region Casts
 
-        public static implicit operator Vec2Fix32(in (int X, int Y) value) => FromInt32(in value.X, in value.Y);
-        public static explicit operator Vec2Fix32(in (uint X, uint Y) value) => FromUInt32(in value.X, in value.Y);
-        public static explicit operator Vec2Fix32(in (long X, long Y) value) => FromInt64(in value.X, in value.Y);
-        public static explicit operator Vec2Fix32(in (float X, float Y) value) => FromSingle(in value.X, in value.Y);
-        public static explicit operator Vec2Fix32(in (double X, double Y) value) => FromDouble(in value.X, in value.Y);
-        public static explicit operator Vec2Fix32(in Vector2 value) => FromSystemVector2(in value);
+        public static implicit operator Vec2Fix32((int X, int Y) value) => FromInt32(value.X, value.Y);
+        public static explicit operator Vec2Fix32((uint X, uint Y) value) => FromUInt32(value.X, value.Y);
+        public static explicit operator Vec2Fix32((long X, long Y) value) => FromInt64(value.X, value.Y);
+        public static explicit operator Vec2Fix32((float X, float Y) value) => FromSingle(value.X, value.Y);
+        public static explicit operator Vec2Fix32((double X, double Y) value) => FromDouble(value.X, value.Y);
+        public static explicit operator Vec2Fix32(Vector2 value) => FromSystemVector2(value);
 
         public static explicit operator (int X, int Y)(Vec2Fix32 value) => value.ToInt32();
         public static explicit operator (uint X, uint Y)(Vec2Fix32 value) => value.ToUInt32();

@@ -84,25 +84,25 @@ namespace MBG.Core.Mathematics.FixedPoint
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal Fixed64(in ulong bits) => Bits = bits;
+        internal Fixed64(ulong bits) => Bits = bits;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal Fixed64(in long raw) => Bits = unchecked((ulong)raw);
+        internal Fixed64(long raw) => Bits = unchecked((ulong)raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromRaw(in long raw) => new(in raw);
+        public static Fixed64 FromRaw(long raw) => new(raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromBits(in ulong bits) => new(in bits);
+        public static Fixed64 FromBits(ulong bits) => new(bits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromInt64(in long value) => new(unchecked(value << FractionalBits));
+        public static Fixed64 FromInt64(long value) => new(unchecked(value << FractionalBits));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromUInt64(in ulong value) => new(unchecked((long)(value << FractionalBits)));
+        public static Fixed64 FromUInt64(ulong value) => new(unchecked((long)(value << FractionalBits)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromSingle(in float value)
+        public static Fixed64 FromSingle(float value)
         {
             if (float.IsNaN(value) || float.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -112,7 +112,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             return new((long)raw);
         }
 
-        public static Fixed64 FromDouble(in double value)
+        public static Fixed64 FromDouble(double value)
         {
             if (double.IsNaN(value) || double.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -122,7 +122,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             return new((long)raw);
         }
 
-        public static Fixed64 FromDecimal(in decimal value)
+        public static Fixed64 FromDecimal(decimal value)
         {
             decimal raw = decimal.Truncate(value * OneRaw);
 
@@ -130,7 +130,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromDoubleSaturating(in double value)
+        public static Fixed64 FromDoubleSaturating(double value)
         {
             if (double.IsNaN(value)) return Zero;
             if (value <= MinValueD) return MinValue;
@@ -293,11 +293,11 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         #region Casts
 
-        public static explicit operator Fixed64(in long value) => FromInt64(in value);
-        public static explicit operator Fixed64(in ulong value) => FromUInt64(in value);
-        public static explicit operator Fixed64(in float value) => FromSingle(in value);
-        public static explicit operator Fixed64(in double value) => FromDouble(in value);
-        public static explicit operator Fixed64(in decimal value) => FromDecimal(in value);
+        public static explicit operator Fixed64(long value) => FromInt64(value);
+        public static explicit operator Fixed64(ulong value) => FromUInt64(value);
+        public static explicit operator Fixed64(float value) => FromSingle(value);
+        public static explicit operator Fixed64(double value) => FromDouble(value);
+        public static explicit operator Fixed64(decimal value) => FromDecimal(value);
 
         public static explicit operator long(Fixed64 value) => value.ToInt64();
         public static explicit operator ulong(Fixed64 value) => value.ToUInt64();

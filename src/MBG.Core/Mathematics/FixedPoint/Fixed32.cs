@@ -85,28 +85,28 @@ namespace MBG.Core.Mathematics.FixedPoint
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal Fixed32(in uint bits) => Bits = bits;
+        internal Fixed32(uint bits) => Bits = bits;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal Fixed32(in int raw) => Bits = unchecked((uint)raw);
+        internal Fixed32(int raw) => Bits = unchecked((uint)raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromRaw(in int raw) => new(in raw);
+        public static Fixed32 FromRaw(int raw) => new(raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromBits(in uint bits) => new(in bits);
+        public static Fixed32 FromBits(uint bits) => new(bits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromInt32(in int value) => new(unchecked(value << FractionalBits));
+        public static Fixed32 FromInt32(int value) => new(unchecked(value << FractionalBits));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromUInt32(in uint value) => new(unchecked((int)(value << FractionalBits)));
+        public static Fixed32 FromUInt32(uint value) => new(unchecked((int)(value << FractionalBits)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromInt64(in long value) => new(unchecked((int)(value << FractionalBits)));
+        public static Fixed32 FromInt64(long value) => new(unchecked((int)(value << FractionalBits)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromSingle(in float value)
+        public static Fixed32 FromSingle(float value)
         {
             if (float.IsNaN(value) || float.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -116,7 +116,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             return new((int)raw);
         }
 
-        public static Fixed32 FromDouble(in double value)
+        public static Fixed32 FromDouble(double value)
         {
             if (double.IsNaN(value) || double.IsInfinity(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
@@ -126,7 +126,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             return new((int)raw);
         }
 
-        public static Fixed32 FromDecimal(in decimal value)
+        public static Fixed32 FromDecimal(decimal value)
         {
             decimal raw = decimal.Truncate(value * OneRaw);
 
@@ -134,7 +134,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromDoubleSaturating(in double value)
+        public static Fixed32 FromDoubleSaturating(double value)
         {
             if (double.IsNaN(value)) return Zero;
             if (value <= MinValueD) return MinValue;
@@ -300,12 +300,12 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         #region Casts
 
-        public static implicit operator Fixed32(in int value) => FromInt32(in value);
-        public static explicit operator Fixed32(in uint value) => FromUInt32(in value);
-        public static explicit operator Fixed32(in long value) => FromInt64(in value);
-        public static explicit operator Fixed32(in float value) => FromSingle(in value);
-        public static explicit operator Fixed32(in double value) => FromDouble(in value);
-        public static explicit operator Fixed32(in decimal value) => FromDecimal(in value);
+        public static implicit operator Fixed32(int value) => FromInt32(value);
+        public static explicit operator Fixed32(uint value) => FromUInt32(value);
+        public static explicit operator Fixed32(long value) => FromInt64(value);
+        public static explicit operator Fixed32(float value) => FromSingle(value);
+        public static explicit operator Fixed32(double value) => FromDouble(value);
+        public static explicit operator Fixed32(decimal value) => FromDecimal(value);
         public static explicit operator Fixed32(Fixed64 value) => FromFixed64(value);
 
         public static explicit operator int(Fixed32 value) => value.ToInt32();

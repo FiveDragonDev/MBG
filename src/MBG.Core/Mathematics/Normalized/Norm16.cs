@@ -51,16 +51,16 @@ namespace MBG.Core.Mathematics.Normalized
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal Norm16(in ushort bits) => Bits = bits;
+        internal Norm16(ushort bits) => Bits = bits;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromBits(in ushort bits) => new(in bits);
+        public static Norm16 FromBits(ushort bits) => new(bits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromBoolean(in bool value) => value ? One : Zero;
+        public static Norm16 FromBoolean(bool value) => value ? One : Zero;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromSingle(in float value)
+        public static Norm16 FromSingle(float value)
         {
             if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), "Value must be finite.");
             if (value < 0 || value > 1) throw new OverflowException();
@@ -68,7 +68,7 @@ namespace MBG.Core.Mathematics.Normalized
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromDouble(in double value)
+        public static Norm16 FromDouble(double value)
         {
             if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), "Value must be finite.");
             if (value < 0 || value > 1) throw new OverflowException();
@@ -76,14 +76,14 @@ namespace MBG.Core.Mathematics.Normalized
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromDecimal(in decimal value)
+        public static Norm16 FromDecimal(decimal value)
         {
             if (value < 0 || value > 1) throw new OverflowException();
             return new((ushort)decimal.Round(value * OneRaw));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Norm16 FromDoubleSaturating(in double value)
+        public static Norm16 FromDoubleSaturating(double value)
         {
             if (double.IsNaN(value)) return Zero;
             if (value <= MinValueD) return Zero;
@@ -257,10 +257,10 @@ namespace MBG.Core.Mathematics.Normalized
 
         #region Casts
 
-        public static explicit operator Norm16(in bool value) => FromBoolean(in value);
-        public static explicit operator Norm16(in float value) => FromSingle(in value);
-        public static explicit operator Norm16(in double value) => FromDouble(in value);
-        public static explicit operator Norm16(in decimal value) => FromDecimal(in value);
+        public static explicit operator Norm16(bool value) => FromBoolean(value);
+        public static explicit operator Norm16(float value) => FromSingle(value);
+        public static explicit operator Norm16(double value) => FromDouble(value);
+        public static explicit operator Norm16(decimal value) => FromDecimal(value);
         public static explicit operator Norm16(Fixed32 value) => FromFixed32(value);
         public static explicit operator Norm16(Fixed64 value) => FromFixed64(value);
 
