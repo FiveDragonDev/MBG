@@ -194,8 +194,8 @@ namespace MBG.Core.Mathematics.Normalized
             if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right), "Multiplier must be finite.");
             if (right < 0) throw new ArgumentOutOfRangeException(nameof(right), "Multiplier must be non-negative.");
 
-            double product = left.Bits * (double)right;
-            return product >= OneRaw ? One : new((ushort)Math.Round(product));
+            float product = left.Bits * right;
+            return product >= OneRaw ? One : new((ushort)MathF.Round(product));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -80,8 +80,30 @@ namespace MBG.Core.Mathematics.Vectors
         public Fixed32 SqrLength => X * X + Y * Y;
         public Fixed32 Length => FixedMath.Sqrt(X * X + Y * Y);
 
-        public Fixed64 SqrLength64 => (Fixed64)X * (Fixed64)X + (Fixed64)Y * (Fixed64)Y;
-        public Fixed64 Length64 => FixedMath.Sqrt((Fixed64)X * (Fixed64)X + (Fixed64)Y * (Fixed64)Y);
+        public Fixed64 SqrLength64
+        {
+            get
+            {
+                long x = X.Raw, y = Y.Raw;
+                return Fixed64.FromRaw(x * x + y * y);
+            }
+        }
+        public Fixed64 Length64
+        {
+            get
+            {
+                long x = X.Raw, y = Y.Raw;
+                return FixedMath.Sqrt(Fixed64.FromRaw(x * x + y * y));
+            }
+        }
+        public Fixed64 Length64Fast
+        {
+            get
+            {
+                long x = X.Raw, y = Y.Raw;
+                return FixedMath.Sqrt64Fast(Fixed64.FromRaw(x * x + y * y));
+            }
+        }
 
         public float SqrLengthF => (float)X * (float)X + (float)Y * (float)Y;
         public float LengthF => MathF.Sqrt((float)X * (float)X + (float)Y * (float)Y);
@@ -209,21 +231,15 @@ namespace MBG.Core.Mathematics.Vectors
             new(left.X / right, left.Y / right);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vec2Fix32 operator *(Vec2Fix32 left, float right)
-        {
-            var (X, Y) = left.ToDouble();
-            return FromDoubleSaturating(X * right, Y * right);
-        }
+        public static Vec2Fix32 operator *(Vec2Fix32 left, float right) =>
+            new(left.X * right, left.Y * right);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 operator *(float left, Vec2Fix32 right) => right * left;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vec2Fix32 operator /(Vec2Fix32 left, float right)
-        {
-            var (X, Y) = left.ToDouble();
-            return FromDoubleSaturating(X / right, Y / right);
-        }
+        public static Vec2Fix32 operator /(Vec2Fix32 left, float right) =>
+            new(left.X / right, left.Y / right);
 
         #endregion
 
@@ -280,15 +296,15 @@ namespace MBG.Core.Mathematics.Vectors
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 Normalized(Vec2Fix32 value)
         {
-            Fixed64 lengthSquared = value.SqrLength64;
-            if (lengthSquared.Raw <= 0) return Zero;
-
-            Fixed64 length = FixedMath.Sqrt(lengthSquared);
-            if (length.Raw == 0) return Zero;
-
-            return new((Fixed32)((Fixed64)value.X / length), (Fixed32)((Fixed64)value.Y / length));
+            double x = value.X.Raw * Fixed32.EpsilonD;
+            double y = value.Y.Raw * Fixed32.EpsilonD;
+            double lenSq = x * x + y * y;
+            if (lenSq <= 0) return Zero;
+            double invLen = 1.0 / Math.Sqrt(lenSq);
+            return new(Fixed32.FromDouble(x * invLen), Fixed32.FromDouble(y * invLen));
         }
         public static void Normalize(ref Vec2Fix32 value) => value = Normalized(value);
+
         public Vec2Fix32 Normalized() => Normalized(this);
 
         public static (Fixed32 Cos, Fixed32 Sin) CosSin(Vec2Fix32 value)
@@ -311,14 +327,16 @@ namespace MBG.Core.Mathematics.Vectors
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 DistanceSquared(Vec2Fix32 a, Vec2Fix32 b)
         {
-            Fixed64 dx = (Fixed64)a.X - (Fixed64)b.X;
-            Fixed64 dy = (Fixed64)a.Y - (Fixed64)b.Y;
-
-            return dx * dx + dy * dy;
+            long dx = a.X.Raw - (long)b.X.Raw;
+            long dy = a.Y.Raw - (long)b.Y.Raw;
+            return Fixed64.FromRaw(dx * dx + dy * dy);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 Distance(Vec2Fix32 a, Vec2Fix32 b) => FixedMath.Sqrt(DistanceSquared(a, b));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 DistanceFast(Vec2Fix32 a, Vec2Fix32 b) => FixedMath.Sqrt64Fast(DistanceSquared(a, b));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 Project(Vec2Fix32 value, Vec2Fix32 onto)

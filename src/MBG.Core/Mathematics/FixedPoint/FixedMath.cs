@@ -24,7 +24,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (min.Raw > max.Raw) throw new ArgumentException("mmust be less than or equal to max.");
 
-            return value.Raw < min.Raw ? min: value.Raw > max.Raw ? max : value;
+            return value.Raw < min.Raw ? min : value.Raw > max.Raw ? max : value;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -98,22 +98,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value.Raw == 0) return Fixed32.Zero;
-
-            ulong n = (ulong)(uint)value.Raw << Fixed64.FractionalBits;
-
-            int bits = 128 - (int)ulong.LeadingZeroCount(n);
-            ulong x = 1UL << ((bits + 1) >> 1);
-
-            while (true)
-            {
-                ulong y = (x + n / x) >> 1;
-                if (y >= x) break;
-                x = y;
-            }
-
-            while (x * x > n) x--;
-
-            return new((int)x);
+            return Fixed32.FromDouble(Math.Sqrt(value.Raw * Fixed32.EpsilonD));
         }
 
         #endregion
@@ -137,7 +122,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (min.Raw > max.Raw) throw new ArgumentException("mmust be less than or equal to max.");
 
-            return value.Raw < min.Raw ? min: value.Raw > max.Raw ? max : value;
+            return value.Raw < min.Raw ? min : value.Raw > max.Raw ? max : value;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -207,6 +192,12 @@ namespace MBG.Core.Mathematics.FixedPoint
             return new(current.Raw + (delta < 0 ? -maxDelta.Raw : maxDelta.Raw));
         }
 
+        public static Fixed64 Sqrt64Fast(Fixed64 value)
+        {
+            if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
+            if (value.Raw == 0) return Fixed64.Zero;
+            return Fixed64.FromDouble(Math.Sqrt(value.Raw * Fixed64.EpsilonD));
+        }
         public static Fixed64 Sqrt(Fixed64 value)
         {
             if (value.Raw < 0) throw new ArgumentOutOfRangeException(nameof(value));
@@ -242,4 +233,3 @@ namespace MBG.Core.Mathematics.FixedPoint
         #endregion
     }
 }
- 

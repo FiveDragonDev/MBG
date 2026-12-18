@@ -212,16 +212,32 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static Fixed64 operator /(Fixed64 left, int right) => new(left.Raw / right);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 operator *(Fixed64 left, float right) =>
-            FromDoubleSaturating(left.ToDouble() * right);
+        public static Fixed64 operator *(Fixed64 left, float right)
+        {
+            if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
+
+            double product = left.Raw * (double)right;
+            if (product > int.MaxValue) return MaxValue;
+            if (product < int.MinValue) return MinValue;
+
+            return new((int)product);
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 operator *(float left, Fixed64 right) => right * left;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 operator /(Fixed64 left, float right) =>
-            FromDoubleSaturating(left.ToDouble() / right);
+        public static Fixed64 operator /(Fixed64 left, float right)
+        {
+            if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
+            if (right == 0) throw new DivideByZeroException();
 
+            double quotient = left.Raw / (double)right;
+            if (quotient > int.MaxValue) return MaxValue;
+            if (quotient < int.MinValue) return MinValue;
+
+            return new((int)quotient);
+        }
         #endregion
 
         #region Checked arithmetic
