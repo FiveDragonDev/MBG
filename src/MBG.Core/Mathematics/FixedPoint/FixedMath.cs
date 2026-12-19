@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Core.Mathematics.FixedPoint
 {
+    /// <summary>Common operations for fixed-point values.</summary>
     public static class FixedMath
     {
         #region Fixed32

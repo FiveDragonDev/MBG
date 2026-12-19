@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Core.Geometry
 {
+    /// <summary>An axis-aligned rectangle represented by its inclusive minimum and maximum corners.</summary>
     public readonly struct AABB2 : IEquatable<AABB2>
     {
         #region Values
@@ -85,6 +86,7 @@ namespace MBG.Core.Geometry
             Max = max;
         }
 
+        /// <summary>Creates a box without validating corner order.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static AABB2 FromMinMaxUnsafe(Vec2Fix32 min, Vec2Fix32 max) => new(min, max);
 
@@ -121,6 +123,7 @@ namespace MBG.Core.Geometry
         public void Deconstruct(out Vec2Fix32 min, out Vec2Fix32 max, out Vec2Fix32 center, out Vec2Fix32 size) =>
             (min, max, center, size) = (Min, Max, Center, Size);
 
+        /// <summary>Writes the four corners clockwise, starting at <see cref="Min"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void GetCorners(Span<Vec2Fix32> corners)
         {
@@ -181,6 +184,7 @@ namespace MBG.Core.Geometry
             return dx * dx <= r2 - dy * dy;
         }
 
+        /// <summary>Returns the overlap, or <see langword="null"/> when the boxes do not intersect.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public AABB2? Intersection(in AABB2 other)
         {
@@ -200,17 +204,17 @@ namespace MBG.Core.Geometry
             return true;
         }
 
-        public bool TryRayIntersect(in Ray2 ray, out Fixed32 tMin, out Fixed32 tMax)
+        public bool TryRayIntersect(in Ray2 ray, out Fixed32 enter, out Fixed32 exit)
         {
-            tMin = Fixed32.Zero;
-            tMax = Fixed32.MaxValue;
+            enter = Fixed32.Zero;
+            exit = Fixed32.MaxValue;
 
             if (IsEmpty) return false;
 
-            if (!ClipSlab(ray.Origin.X, ray.Direction.X, Min.X, Max.X, ref tMin, ref tMax)) return false;
-            if (!ClipSlab(ray.Origin.Y, ray.Direction.Y, Min.Y, Max.Y, ref tMin, ref tMax)) return false;
+            if (!ClipSlab(ray.Origin.X, ray.Direction.X, Min.X, Max.X, ref enter, ref exit)) return false;
+            if (!ClipSlab(ray.Origin.Y, ray.Direction.Y, Min.Y, Max.Y, ref enter, ref exit)) return false;
 
-            return tMin <= tMax;
+            return enter <= exit;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static bool ClipSlab(Fixed32 origin, Fixed32 direction,

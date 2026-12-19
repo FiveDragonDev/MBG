@@ -2,6 +2,7 @@
 
 namespace MBG.Engine.Timing.Ticks
 {
+    /// <summary>Timing data for one simulation tick, including the interpolation remainder.</summary>
     public readonly struct TickContext
     {
         public ulong Tick { get; }

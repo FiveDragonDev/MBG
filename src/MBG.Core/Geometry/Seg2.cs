@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Core.Geometry
 {
+    /// <summary>A line segment defined by two endpoints.</summary>
     public readonly struct Seg2 : IEquatable<Seg2>
     {
         #region Properties

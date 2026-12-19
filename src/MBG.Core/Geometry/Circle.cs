@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Core.Geometry
 {
+    /// <summary>A circle with a fixed-point center and positive radius.</summary>
     public readonly struct Circle : IEquatable<Circle>
     {
         #region Values
@@ -32,7 +33,7 @@ namespace MBG.Core.Geometry
         public Fixed64 SqrRadius64
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Fixed64.FromRaw((long)Radius.Raw * Radius.Raw);
+            get => Fixed64.MultiplyCast(Radius, Radius);
         }
 
         public Fixed32 Area
@@ -66,6 +67,7 @@ namespace MBG.Core.Geometry
             Radius = radius;
         }
 
+        /// <summary>Creates a circle without validating that the radius is positive.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Circle FromCenterRadiusUnsafe(Vec2Fix32 center, Fixed32 radius) => new(center, radius);
 

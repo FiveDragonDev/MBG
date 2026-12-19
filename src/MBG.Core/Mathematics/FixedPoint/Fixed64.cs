@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace MBG.Core.Mathematics.FixedPoint
 {
+    /// <summary>Signed 32.32 fixed-point number.</summary>
     [StructLayout(LayoutKind.Sequential, Size = ByteSize)]
     public readonly struct Fixed64 :
         IUnaryPlusOperators<Fixed64, Fixed64>, IUnaryNegationOperators<Fixed64, Fixed64>,
@@ -89,6 +90,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal Fixed64(long raw) => Bits = unchecked((ulong)raw);
 
+        /// <summary>Creates a value from its raw 32.32 representation.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 FromRaw(long raw) => new(raw);
 
@@ -129,6 +131,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             return new(checked((long)raw));
         }
 
+        /// <summary>Converts a floating-point value, clamping it to the representable range.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 FromDoubleSaturating(double value)
         {
@@ -140,7 +143,20 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 FromTimeSpan(TimeSpan timeSpan) => timeSpan.Ticks * (One / TimeSpan.TicksPerSecond);
+        public static Fixed64 FromTimeSpan(TimeSpan time)
+        {
+            long t = time.Ticks;
+
+            // Fast path for frames
+            if (t > int.MinValue && t < int.MaxValue)
+                return new((t << 32) / TimeSpan.TicksPerSecond);
+
+            // time > 214 or < -214 seconds
+            const long TPS = TimeSpan.TicksPerSecond;
+            long whole = t / TPS;
+            long frac = t - whole * TPS;
+            return new((whole << 32) + ((frac << 32) / TPS));
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 FromFixed32(Fixed32 value) => new((long)value.Raw << Fixed32.FractionalBits);
@@ -241,6 +257,10 @@ namespace MBG.Core.Mathematics.FixedPoint
 
             return new((long)quotient);
         }
+
+        /// <summary>Multiplies two 16.16 values and keeps the full 32.32 result.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 MultiplyCast(Fixed32 left, Fixed32 right) => Fixed64.FromRaw((long)left.Raw * right.Raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 ShRBits(Fixed64 value, int shift) => new(unchecked(value.Bits >> shift));

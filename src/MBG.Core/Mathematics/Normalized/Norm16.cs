@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Core.Mathematics.Normalized
 {
+    /// <summary>A value in the inclusive range [0, 1], stored in 16 bits.</summary>
     public readonly struct Norm16 :
         IAdditionOperators<Norm16, Norm16, Norm16>, ISubtractionOperators<Norm16, Norm16, Norm16>,
         IMultiplyOperators<Norm16, Norm16, Norm16>, IDivisionOperators<Norm16, Norm16, Norm16>,
@@ -82,6 +83,7 @@ namespace MBG.Core.Mathematics.Normalized
             return new((ushort)decimal.Round(value * OneRaw));
         }
 
+        /// <summary>Converts a value to <see cref="Norm16"/>, clamping it to [0, 1].</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 FromDoubleSaturating(double value)
         {

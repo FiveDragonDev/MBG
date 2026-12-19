@@ -4,6 +4,7 @@ using MBG.Engine.Timing.Ticks;
 
 namespace MBG.Engine.Runtime
 {
+    /// <summary>Coordinates fixed simulation ticks and per-frame system updates.</summary>
     public sealed class SimulationHost
     {
         public IClock Clock => _clock;
@@ -24,6 +25,7 @@ namespace MBG.Engine.Runtime
             _scheduler = scheduler;
         }
 
+        /// <summary>Advances the simulation when active, then runs frame systems.</summary>
         public void Update()
         {
             if (!_police.IsSimulationPaused)

@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="docs/README.md" />
+  </Folder>
   <Project Path="examples/MBG.Demo/MBG.Demo.csproj" />
   <Project Path="src/MBG.App/MBG.App.csproj" />
   <Project Path="src/MBG.Core/MBG.Core.csproj" />

@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Core.Geometry
 {
+    /// <summary>A ray with a normalized direction.</summary>
     public readonly struct Ray2 : IEquatable<Ray2>
     {
         #region Properties
@@ -28,7 +29,7 @@ namespace MBG.Core.Geometry
             Direction = direction;
         }
 
-        // Direction == Zero || Direction.Length != 1 => UB
+        /// <summary>Creates a ray without validating or normalizing its direction.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Ray2 FromOriginDirectionUnsafe(Vec2Fix32 origin, Vec2Fix32 direction) => new(origin, direction);
 
@@ -52,6 +53,7 @@ namespace MBG.Core.Geometry
 
         #region Evaluation
 
+        /// <summary>Returns the point at distance <paramref name="t"/> from the origin.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Vec2Fix32 PointAt(Fixed32 t) => Origin + Direction * t;
 
@@ -60,17 +62,17 @@ namespace MBG.Core.Geometry
         #region Intersection
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryIntersect(in AABB2 box, out Fixed32 t, out Fixed32 tMax) =>
-            box.TryRayIntersect(in this, out t, out tMax);
+        public bool TryIntersect(in AABB2 box, out Fixed32 enter, out Fixed32 exit) =>
+            box.TryRayIntersect(in this, out enter, out exit);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryIntersect(in Ray2 other, out Fixed32 t1, out Fixed32 t2) =>
+        public bool TryIntersect(in Ray2 other, out Fixed32 rayPoint1, out Fixed32 rayPoint2) =>
             IntersectParameters(other.Origin, other.Direction.X.Raw,
-                other.Direction.Y.Raw, false, out t1, out t2);
+                other.Direction.Y.Raw, false, out rayPoint1, out rayPoint2);
 
-        public bool TryIntersectSegment(in Seg2 segment, out Fixed32 t, out Fixed32 s) =>
+        public bool TryIntersectSegment(in Seg2 segment, out Fixed32 rayPoint, out Fixed32 segmentPoint) =>
             IntersectParameters(segment.A, (long)segment.B.X.Raw - segment.A.X.Raw,
-                (long)segment.B.Y.Raw - segment.A.Y.Raw, true, out t, out s);
+                (long)segment.B.Y.Raw - segment.A.Y.Raw, true, out rayPoint, out segmentPoint);
 
         private bool IntersectParameters(Vec2Fix32 origin, long x, long y, bool segment,
             out Fixed32 t, out Fixed32 s)

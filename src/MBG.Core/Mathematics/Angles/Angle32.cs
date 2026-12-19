@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Core.Mathematics.Angles
 {
+    /// <summary>An angle stored as one turn mapped to the full <see cref="uint"/> range.</summary>
     public readonly struct Angle32 :
         IAdditionOperators<Angle32, Angle32, Angle32>, ISubtractionOperators<Angle32, Angle32, Angle32>,
         IEqualityOperators<Angle32, Angle32, bool>, IEquatable<Angle32>,
@@ -59,6 +60,7 @@ namespace MBG.Core.Mathematics.Angles
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Angle32 FromBits(uint bits) => new(bits);
 
+        /// <summary>Converts radians to the normalized range [0, 2π).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Angle32 FromRadians(float radians)
         {
@@ -81,6 +83,7 @@ namespace MBG.Core.Mathematics.Angles
             return new(unchecked((uint)rounded));
         }
 
+        /// <summary>Converts degrees to the normalized range [0, 360).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Angle32 FromDegrees(float degrees)
         {
@@ -152,6 +155,7 @@ namespace MBG.Core.Mathematics.Angles
 
         #region Angular Math
 
+        /// <summary>Returns the signed shortest turn from <paramref name="from"/> to <paramref name="to"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int ShortestDifference(Angle32 from, Angle32 to) =>
             unchecked((int)(to.Bits - from.Bits));

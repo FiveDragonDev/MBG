@@ -2,6 +2,7 @@
 
 namespace MBG.Engine.Runtime
 {
+    /// <summary>Controls pausing and the amount of simulation work allowed per frame.</summary>
     public sealed class SimulationPolice
     {
         public Fixed64 TimeScale { get; set; } = Fixed64.One;

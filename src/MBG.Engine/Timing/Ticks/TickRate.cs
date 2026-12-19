@@ -2,6 +2,7 @@
 
 namespace MBG.Engine.Timing.Ticks
 {
+    /// <summary>Defines the fixed tick frequency and duration.</summary>
     public readonly struct TickRate
     {
         public static readonly TickRate Default = new(50);

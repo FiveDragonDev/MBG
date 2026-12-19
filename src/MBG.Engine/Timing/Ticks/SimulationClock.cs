@@ -3,6 +3,7 @@ using MBG.Engine.Timing.Sources;
 
 namespace MBG.Engine.Timing.Ticks
 {
+    /// <summary>Accumulates elapsed time and exposes it as fixed-duration simulation ticks.</summary>
     public sealed class SimulationClock : IClock
     {
         public TickRate Rate => _rate;

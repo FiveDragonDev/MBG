@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace MBG.Core.Mathematics.FixedPoint
 {
+    /// <summary>Signed 16.16 fixed-point number.</summary>
     [StructLayout(LayoutKind.Sequential, Size = ByteSize)]
     public readonly struct Fixed32 :
         IUnaryPlusOperators<Fixed32, Fixed32>, IUnaryNegationOperators<Fixed32, Fixed32>,
@@ -90,6 +91,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal Fixed32(int raw) => Bits = unchecked((uint)raw);
 
+        /// <summary>Creates a value from its raw 16.16 representation.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 FromRaw(int raw) => new(raw);
 
@@ -129,6 +131,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             return new(checked((int)raw));
         }
 
+        /// <summary>Converts a floating-point value, clamping it to the representable range.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 FromDoubleSaturating(double value)
         {

@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace MBG.Core.Mathematics.Vectors
 {
+    /// <summary>A two-dimensional vector with 16.16 fixed-point components.</summary>
     [StructLayout(LayoutKind.Sequential, Size = ByteSize)]
     public readonly struct Vec2Fix32 :
         IUnaryPlusOperators<Vec2Fix32, Vec2Fix32>, IUnaryNegationOperators<Vec2Fix32, Vec2Fix32>,
@@ -318,6 +319,7 @@ namespace MBG.Core.Mathematics.Vectors
 
         #region Math
 
+        /// <summary>Returns a unit vector in the same direction, or <see cref="Zero"/> for zero.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 Normalized(Vec2Fix32 value)
         {
@@ -398,6 +400,7 @@ namespace MBG.Core.Mathematics.Vectors
             return MoveTowards(Zero, value, maxLength);
         }
 
+        /// <summary>Moves <paramref name="current"/> toward <paramref name="target"/> by at most the given distance.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 MoveTowards(Vec2Fix32 current, Vec2Fix32 target, Fixed32 maxDistanceDelta)
         {
