@@ -8,16 +8,19 @@ An arrow denotes a `ProjectReference`:
 
 ```mermaid
 flowchart TB
-    Engine["MBG.Engine"]
-    Game["MBG.Game"]
-    App["MBG.App"]
-    Demo["MBG.Demo"]
     Core["MBG.Core"]
     CoreTests["MBG.Core.Tests"]
     CoreBenchmarks["MBG.Core.<br/>Benchmarks"]
 
-    Core --> Engine & Game & App & Demo & CoreTests & CoreBenchmarks
-    Engine --> Game & App & Demo
+    Engine["MBG.Engine"]
+
+    Game["MBG.Game"]
+
+    App["MBG.App"]
+    Demo["MBG.Demo"]
+
+    Core --> Engine & CoreTests & CoreBenchmarks
+    Engine --> Game
     Game --> App & Demo
 ```
 
