@@ -2,6 +2,8 @@
 
 [Documentation index](../README.md) | [System integration example](systems.md)
 
+[Entity lifetimes](entities.md): entity creation, destruction, generations and iteration.
+
 The engine separates fixed-step state updates from frame updates. One `SimulationHost.Update()` call is a frame and can execute zero, one, or multiple ticks.
 
 ## Components

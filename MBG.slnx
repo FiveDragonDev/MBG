@@ -6,4 +6,5 @@
   <Project Path="src/MBG.Game/MBG.Game.csproj" />
   <Project Path="tests/MBG.Core.Benchmarks/MBG.Core.Benchmarks.csproj" />
   <Project Path="tests/MBG.Core.Tests/MBG.Core.Tests.csproj" />
+  <Project Path="tests/MBG.Engine.Tests/MBG.Engine.Tests.csproj" />
 </Solution>

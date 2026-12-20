@@ -13,14 +13,15 @@ flowchart TB
     CoreBenchmarks["MBG.Core.<br/>Benchmarks"]
 
     Engine["MBG.Engine"]
+    EngineTests["MBG.Engine.<br/>Tests"]
 
     Game["MBG.Game"]
 
     App["MBG.App"]
     Demo["MBG.Demo"]
 
-    Core --> Engine & CoreTests & CoreBenchmarks
-    Engine --> Game
+    Core --> CoreTests & Engine & CoreBenchmarks
+    Engine --> EngineTests & Game
     Game --> App & Demo
 ```
 
@@ -30,6 +31,7 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 | --- | --- |
 | `MBG.Core.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
 | `MBG.Core.Benchmarks` | `BenchmarkDotNet` 0.15.8 |
+| `MBG.Engine.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
 
 ## Implementation layout
 
@@ -41,7 +43,7 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 | [Engine/Runtime](../../src/MBG.Engine/Runtime) | Host and execution settings |
 | [Engine/Scheduling](../../src/MBG.Engine/Scheduling) | Scheduler and system interfaces |
 
-`MBG.Game` has no implementation; the `MBG.App` and `MBG.Demo` entry points are empty. No concrete `IScheduler` implementation is provided.
+`MBG.Game` has no implementation; the `MBG.App` and `MBG.Demo` entry points are empty.
 
 ## Execution chain
 
