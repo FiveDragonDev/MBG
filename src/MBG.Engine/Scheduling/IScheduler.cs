@@ -5,7 +5,8 @@ namespace MBG.Engine.Scheduling
 {
     public interface IScheduler
     {
-        void Add(ISystem system);
+        void AddTickSystem(ITickSystem system);
+        void AddFrameSystem(IFrameSystem system);
 
         void RunTick(in TickContext ctx);
         void RunFrame(in ClockSnapshot clock);

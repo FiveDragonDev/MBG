@@ -3,7 +3,7 @@
 namespace MBG.Engine.Scheduling.Systems
 {
     /// <summary>A system updated once for each simulation tick.</summary>
-    public interface ITickSystem : ISystem
+    public interface ITickSystem
     {
         void Tick(in TickContext ctx);
     }
