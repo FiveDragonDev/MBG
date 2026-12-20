@@ -37,6 +37,8 @@ namespace MBG.Engine.Timing.Ticks
             _lastReal = source.Elapsed;
         }
 
+        public ClockSnapshot GetSnapshot() => new(Current);
+
         public int Advance()
         {
             var now = _source.Elapsed;

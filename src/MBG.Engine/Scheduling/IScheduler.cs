@@ -8,6 +8,6 @@ namespace MBG.Engine.Scheduling
         void Add(ISystem system);
 
         void RunTick(in TickContext ctx);
-        void RunFrame(in IClock clock);
+        void RunFrame(in ClockSnapshot clock);
     }
 }

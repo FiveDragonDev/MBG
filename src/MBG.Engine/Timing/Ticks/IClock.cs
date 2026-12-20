@@ -3,5 +3,7 @@
     public interface IClock
     {
         TickContext Current { get; }
+
+        public ClockSnapshot GetSnapshot();
     }
 }

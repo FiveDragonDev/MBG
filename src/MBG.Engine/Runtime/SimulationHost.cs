@@ -35,7 +35,8 @@ namespace MBG.Engine.Runtime
                 while (_clock.TryStep(out var ctx)) _scheduler.RunTick(ctx);
             }
 
-            _scheduler.RunFrame(_clock);
+            var snapshort = _clock.GetSnapshot();
+            _scheduler.RunFrame(snapshort);
         }
     }
 }
