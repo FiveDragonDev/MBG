@@ -44,7 +44,7 @@ namespace MBG.Core.Mathematics.Vectors
             get => Pack(this);
         }
 
-        public bool IsZero => (X.Bits | Y.Bits) == 0;
+        public bool IsZero => (X.Raw | Y.Raw) == 0;
         public bool HasNegativeComponent => (X.Raw | Y.Raw) < 0;
         public bool HasPositiveComponent => X.Raw > 0 || Y.Raw > 0;
 
@@ -53,9 +53,9 @@ namespace MBG.Core.Mathematics.Vectors
         public bool IsInThirdQuadrant => (X.Raw & Y.Raw) < 0;
         public bool IsInFourthQuadrant => X.Raw > 0 && Y.Raw < 0;
 
-        public bool IsOnXAxis => Y.Bits == 0;
-        public bool IsOnYAxis => X.Bits == 0;
-        public bool IsOnAnyAxis => X.Bits == 0 || Y.Bits == 0;
+        public bool IsOnXAxis => Y.Raw == 0;
+        public bool IsOnYAxis => X.Raw == 0;
+        public bool IsOnAnyAxis => X.Raw == 0 || Y.Raw == 0;
 
         public Fixed32 SqrLength
         {

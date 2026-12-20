@@ -32,7 +32,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static int Sign(Fixed32 value) => Math.Sign(value.Raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 Floor(Fixed32 value) => Fixed32.FromBits(value.Bits & Fixed32.IntegerPartMask);
+        public static Fixed32 Floor(Fixed32 value) => Fixed32.FromRaw((int)((uint)value.Raw & Fixed32.IntegerPartMask));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 Ceiling(Fixed32 value)
@@ -122,7 +122,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static int Sign(Fixed64 value) => Math.Sign(value.Raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed64 Floor(Fixed64 value) => Fixed64.FromBits(value.Bits & Fixed64.IntegerPartMask);
+        public static Fixed64 Floor(Fixed64 value) => Fixed64.FromRaw((int)((uint)value.Raw & Fixed64.IntegerPartMask));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 Ceiling(Fixed64 value)

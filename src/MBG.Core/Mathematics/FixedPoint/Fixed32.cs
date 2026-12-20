@@ -32,7 +32,7 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         public const float EpsilonF = 1f / OneRaw;
         public const double EpsilonD = 1d / OneRaw;
-        public static readonly Fixed32 Epsilon32 = new(1u);
+        public static readonly Fixed32 Epsilon32 = new(1);
         public static readonly Fixed64 Epsilon64 = Fixed64.One / OneRaw;
 
         public const float MaxValueF = short.MaxValue + (float)ushort.MaxValue / OneRaw;
@@ -57,12 +57,6 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         #region Properties
 
-        public int Raw
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => unchecked((int)Bits);
-        }
-
         public int IntegerPart
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -72,31 +66,25 @@ namespace MBG.Core.Mathematics.FixedPoint
         public uint FractionBits
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => (ushort)Bits;
+            get => unchecked((ushort)Raw);
         }
 
         public bool IsNegative => Raw < 0;
-        public bool IsZero => Bits == 0;
+        public bool IsZero => Raw == 0;
         public bool IsPositive => Raw > 0;
 
         #endregion
 
-        public uint Bits { get; }
+        public int Raw { get; }
 
         #region Construction
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal Fixed32(uint bits) => Bits = bits;
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal Fixed32(int raw) => Bits = unchecked((uint)raw);
+        internal Fixed32(int raw) => Raw = raw;
 
         /// <summary>Creates a value from its raw 16.16 representation.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 FromRaw(int raw) => new(raw);
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 FromBits(uint bits) => new(bits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 FromInt32(int value) => new(unchecked(value << FractionalBits));
@@ -120,7 +108,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         {
             if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
             double raw = value * OneRaw;
-            if (raw < int.MinValue || raw >= int.MaxValue) throw new OverflowException();
+            if (raw < int.MinValue || raw > int.MaxValue) throw new OverflowException();
             return new((int)raw);
         }
 
@@ -246,10 +234,10 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 ShRBits(Fixed32 value, int shift) => new(unchecked(value.Bits >> shift));
+        public static Fixed32 ShRBits(Fixed32 value, int shift) => new(unchecked((int)((uint)value.Raw >> shift)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 ShLBits(Fixed32 value, int shift) => new(unchecked(value.Bits << shift));
+        public static Fixed32 ShLBits(Fixed32 value, int shift) => new(unchecked((int)((uint)value.Raw << shift)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 ShRRaw(Fixed32 value, int shift) => new(unchecked(value.Raw >> shift));
@@ -288,10 +276,10 @@ namespace MBG.Core.Mathematics.FixedPoint
         #region Comparison
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool operator ==(Fixed32 left, Fixed32 right) => left.Bits == right.Bits;
+        public static bool operator ==(Fixed32 left, Fixed32 right) => left.Raw == right.Raw;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool operator !=(Fixed32 left, Fixed32 right) => left.Bits != right.Bits;
+        public static bool operator !=(Fixed32 left, Fixed32 right) => left.Raw != right.Raw;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool operator <(Fixed32 left, Fixed32 right) => left.Raw < right.Raw;
@@ -317,7 +305,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Equals(Fixed32 other) => Bits == other.Bits;
+        public bool Equals(Fixed32 other) => Raw == other.Raw;
 
         public override bool Equals(object? obj) => obj is Fixed32 other && Equals(other);
 
