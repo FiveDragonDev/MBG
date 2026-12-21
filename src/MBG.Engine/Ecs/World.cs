@@ -23,6 +23,15 @@ namespace MBG.Engine.Ecs
         private readonly int _chunkCapacity;
         private readonly HashSet<long> _queryLeases = [];
         private long _nextQueryLease;
+        private bool _executingSystems;
+
+        internal void BeginSystems()
+        {
+            EnsureStructuralAccess();
+            _executingSystems = true;
+        }
+
+        internal void EndSystems() => _executingSystems = false;
 
         public World(int initialEntityCapacity = 64, int chunkCapacity = 256)
         {
@@ -208,6 +217,9 @@ namespace MBG.Engine.Ecs
 
         internal void EnsureStructuralAccess()
         {
+            if (_executingSystems)
+                throw new InvalidOperationException("Structural operations and playback are forbidden while systems execute.");
+
             if (_queryLeases.Count != 0)
                 throw new InvalidOperationException("Structural changes are not allowed during query iteration.");
         }

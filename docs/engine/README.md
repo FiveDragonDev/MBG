@@ -1,5 +1,8 @@
 # MBG.Engine: Simulation Loop
 
+[ECS system integration](ecs-systems.md): current system contracts, World access,
+end-of-tick command playback and a complete movement/frame example.
+
 [Documentation index](../README.md) | [System integration example](systems.md)
 
 [Entity lifetimes](entities.md): entity creation, destruction, generations and iteration.

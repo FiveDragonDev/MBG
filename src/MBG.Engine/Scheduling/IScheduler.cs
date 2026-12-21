@@ -1,5 +1,7 @@
 ﻿using MBG.Engine.Scheduling.Systems;
 using MBG.Engine.Timing.Ticks;
+using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Commands;
 
 namespace MBG.Engine.Scheduling
 {
@@ -8,7 +10,7 @@ namespace MBG.Engine.Scheduling
         void AddTickSystem(ITickSystem system);
         void AddFrameSystem(IFrameSystem system);
 
-        void RunTick(in TickContext ctx);
-        void RunFrame(in ClockSnapshot clock);
+        void RunTick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandBuffer commands);
+        void RunFrame(ReadOnlyWorld world, in ClockSnapshot clock);
     }
 }

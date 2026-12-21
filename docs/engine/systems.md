@@ -1,5 +1,8 @@
 # System Integration
 
+> The examples below describe the pre-ECS contracts. For the current Tick/Frame
+> signatures, playback order and a complete example, see [ECS systems](ecs-systems.md).
+
 [Engine](README.md) | [Documentation index](../README.md)
 
 `IScheduler` defines registration, tick, and frame operations. No implementation is provided. The minimal sequential implementation below requires a reference to `MBG.Engine`.
