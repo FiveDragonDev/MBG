@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using MBG.Engine.Ecs.Storage;
 
 namespace MBG.Engine.Ecs.Components
 {
@@ -9,6 +10,8 @@ namespace MBG.Engine.Ecs.Components
             ComponentTypeInfo(id, typeof(T), Unsafe.SizeOf<T>())
             where T : unmanaged
         {
+            internal override ComponentColumn CreateColumn(int capacity) => new ComponentColumn<T>(capacity);
+
             public override Array CreateStorage(int capacity)
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(capacity);

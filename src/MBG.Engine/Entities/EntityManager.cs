@@ -11,6 +11,8 @@ namespace MBG.Engine.Entities
             public ulong Generation;
             public int DenseIndex;
             public int NextFree;
+
+            public EntityLocation Location;
         }
 
         #region Constants
@@ -88,6 +90,9 @@ namespace MBG.Engine.Entities
         {
             if (!IsAlive(entity)) return false;
 
+            if (_slots[(int)entity.Id].Location.IsValid)
+                throw new InvalidOperationException("A stored entity must be detached by World before destruction.");
+
             int id = (int)entity.Id;
             ref Slot slot = ref _slots[id];
 
@@ -100,6 +105,7 @@ namespace MBG.Engine.Entities
             }
             _entities.RemoveAt(lastIndex);
             slot.DenseIndex = InvalidIndex;
+            slot.Location = default;
 
             if (slot.Generation < EntityHandle.MaxGenValue)
             {
@@ -117,6 +123,21 @@ namespace MBG.Engine.Entities
 
             ref Slot slot = ref _slots[(int)entity.Id];
             return slot.DenseIndex >= 0 && slot.Generation == entity.Gen;
+        }
+
+        public bool TryGetLocation(EntityHandle entity, out EntityLocation location)
+        {
+            location = IsAlive(entity) ? _slots[(int)entity.Id].Location : default;
+            return location.IsValid;
+        }
+
+        internal void SetLocation(EntityHandle entity, EntityLocation location)
+        {
+            if (!IsAlive(entity)) throw new InvalidOperationException("The entity is not alive.");
+            if (location.IsValid && (location.Row < 0 || location.Row >= location.Chunk!.Count ||
+                location.Chunk.Entities[location.Row] != entity))
+                throw new ArgumentException("The location does not contain this entity.", nameof(location));
+            _slots[(int)entity.Id].Location = location;
         }
 
         #endregion

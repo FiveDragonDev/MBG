@@ -1,3 +1,5 @@
+using MBG.Engine.Ecs.Storage;
+
 namespace MBG.Engine.Ecs.Components
 {
     /// <summary>Registry-local component metadata and a factory for managed typed arrays.</summary>
@@ -16,5 +18,6 @@ namespace MBG.Engine.Ecs.Components
 
         /// <summary>Creates a zero-initialized array of the registered unmanaged type.</summary>
         public abstract Array CreateStorage(int capacity);
+        internal abstract ComponentColumn CreateColumn(int capacity);
     }
 }

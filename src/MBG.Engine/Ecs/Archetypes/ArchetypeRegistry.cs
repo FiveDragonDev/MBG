@@ -72,7 +72,7 @@ namespace MBG.Engine.Ecs.Archetypes
                 if (componentIds.SequenceEqual(candidate.ComponentIds)) return candidate;
 
             int nextCount = checked(Count + 1);
-            var archetype = new Archetype(Count, componentIds, first);
+            Archetype archetype = new(this, _components, Count, componentIds, first);
             
             _byHash[key] = archetype;
             Count = nextCount;
