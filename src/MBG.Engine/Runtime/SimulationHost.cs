@@ -45,7 +45,7 @@ namespace MBG.Engine.Runtime
 
             try
             {
-                if (!_police.IsSimulationPaused)
+                // if (!_police.IsSimulationPaused)
                 {
                     _clock.AdvanceClamped(_police.MaxTicksPerFrame);
 

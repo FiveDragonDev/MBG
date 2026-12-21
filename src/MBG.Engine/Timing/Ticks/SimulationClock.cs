@@ -77,6 +77,8 @@ namespace MBG.Engine.Timing.Ticks
 
         public int AdvanceClamped(int maxTicksPerFrame)
         {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTicksPerFrame);
+
             var wanted = Advance();
             if (wanted <= maxTicksPerFrame) return wanted;
 
