@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace MBG.Engine.Entities
+namespace MBG.Engine.Ecs.Entities
 {
     /// <summary>Owns entity lifetimes and reuses IDs without reviving stale handles.</summary>
     public sealed class EntityManager

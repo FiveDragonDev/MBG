@@ -1,5 +1,8 @@
 # MBG.Engine: Simulation Loop
 
+[Source layout and dependency boundaries](structure.md): where engine code lives
+and how ECS, command playback and execution coordination fit together.
+
 [ECS system integration](ecs-systems.md): current system contracts, World access,
 end-of-tick command playback and a complete movement/frame example.
 

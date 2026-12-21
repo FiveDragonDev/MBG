@@ -1,7 +1,5 @@
 using System.Runtime.CompilerServices;
 using MBG.Engine.Ecs.Storage;
-using System.Runtime.InteropServices;
-using MBG.Engine.Entities;
 
 namespace MBG.Engine.Ecs.Components
 {
@@ -19,9 +17,6 @@ namespace MBG.Engine.Ecs.Components
             }
 
             internal override ComponentColumn CreateColumn(int capacity) => new ComponentColumn<T>(capacity);
-            internal override void AddTo(World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
-                world.Add(entity, MemoryMarshal.Read<T>(payload));
-            internal override void RemoveFrom(World world, EntityHandle entity) => world.Remove<T>(entity);
         }
 
         public int Count => _types.Count;

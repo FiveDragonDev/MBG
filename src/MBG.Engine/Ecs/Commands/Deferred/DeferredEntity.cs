@@ -1,4 +1,4 @@
-namespace MBG.Engine.Ecs.Commands
+namespace MBG.Engine.Ecs.Commands.Deferred
 {
     /// <summary>A buffer-local creation ticket. Default, foreign and expired tickets are rejected.</summary>
     public readonly struct DeferredEntity

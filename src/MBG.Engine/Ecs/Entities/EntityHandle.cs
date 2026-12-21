@@ -1,7 +1,7 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace MBG.Engine.Entities
+namespace MBG.Engine.Ecs.Entities
 {
     [StructLayout(LayoutKind.Sequential, Size = ByteSize)]
     public readonly struct EntityHandle : IEquatable<EntityHandle>

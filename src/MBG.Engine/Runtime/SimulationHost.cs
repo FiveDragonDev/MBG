@@ -40,7 +40,7 @@ namespace MBG.Engine.Runtime
         public void Update()
         {
             if (_updating) throw new InvalidOperationException("SimulationHost.Update cannot be reentered.");
-            World.EnsureStructuralAccess();
+            World.Execution.EnsureStructuralAccess();
             _updating = true;
 
             try

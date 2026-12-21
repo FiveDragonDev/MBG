@@ -1,6 +1,8 @@
 using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Access;
+using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Queries;
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Queries.Chunks;
 using Xunit;
 
 namespace MBG.Engine.Tests.Ecs

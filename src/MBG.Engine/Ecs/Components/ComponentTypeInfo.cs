@@ -1,5 +1,4 @@
 using MBG.Engine.Ecs.Storage;
-using MBG.Engine.Entities;
 
 namespace MBG.Engine.Ecs.Components
 {
@@ -21,7 +20,5 @@ namespace MBG.Engine.Ecs.Components
         public abstract Array CreateStorage(int capacity);
 
         internal abstract ComponentColumn CreateColumn(int capacity);
-        internal abstract void AddTo(World world, EntityHandle entity, ReadOnlySpan<byte> payload);
-        internal abstract void RemoveFrom(World world, EntityHandle entity);
     }
 }

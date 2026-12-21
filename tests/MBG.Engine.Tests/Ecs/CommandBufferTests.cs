@@ -1,6 +1,7 @@
 using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Commands;
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Commands.Deferred;
+using MBG.Engine.Ecs.Entities;
 using Xunit;
 
 namespace MBG.Engine.Tests.Ecs

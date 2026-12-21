@@ -1,7 +1,7 @@
 using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Archetypes;
 using MBG.Engine.Ecs.Components;
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Entities;
 using Xunit;
 
 namespace MBG.Engine.Tests.Ecs

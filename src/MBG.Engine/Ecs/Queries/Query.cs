@@ -1,12 +1,17 @@
 using MBG.Engine.Ecs.Archetypes;
+using MBG.Engine.Ecs.Execution;
 
 namespace MBG.Engine.Ecs.Queries
 {
     /// <summary>Immutable filters with a lazy cache of matching archetypes. Not thread-safe.</summary>
     public sealed class Query
     {
-        internal World Owner { get; }
         internal IReadOnlyList<Archetype> Matches => _matches;
+
+        internal WorldExecution Execution { get; }
+
+        private readonly World _owner;
+        private readonly ArchetypeRegistry _archetypes;
 
         private readonly ArchetypeSignature _all;
         private readonly ArchetypeSignature _none;
@@ -15,22 +20,24 @@ namespace MBG.Engine.Ecs.Queries
 
         private int _scanned;
 
-        internal Query(World world, int[] all, int[] none)
+        internal Query(World world, ArchetypeRegistry archetypes, WorldExecution execution, int[] all, int[] none)
         {
-            Owner = world;
+            _owner = world;
+            _archetypes = archetypes;
+            Execution = execution;
             _all = new(all);
             _none = new(none);
         }
 
         internal void ValidateOwner(World world)
         {
-            if (!ReferenceEquals(world, Owner))
+            if (!ReferenceEquals(world, _owner))
                 throw new ArgumentException("The query belongs to another world.");
         }
 
         internal void Refresh()
         {
-            var registry = Owner.Archetypes;
+            var registry = _archetypes;
             while (_scanned < registry.Count)
             {
                 var archetype = registry.GetAt(_scanned);

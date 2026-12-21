@@ -1,4 +1,4 @@
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Entities;
 using Xunit;
 
 namespace MBG.Engine.Tests.Entities

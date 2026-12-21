@@ -1,5 +1,6 @@
-using MBG.Engine.Ecs.Components;
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Commands.Deferred;
+using MBG.Engine.Ecs.Commands.Recording;
+using MBG.Engine.Ecs.Entities;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -16,7 +17,7 @@ namespace MBG.Engine.Ecs.Commands
 
         private readonly World _world;
 
-        private readonly ComponentRegistry _types = new();
+        private readonly ComponentCommandRegistry _types = new();
         private readonly List<CommandRecord> _commands = [];
         private readonly List<EntityHandle> _results = [];
 
@@ -46,12 +47,14 @@ namespace MBG.Engine.Ecs.Commands
 
         public void DestroyEntity(EntityHandle entity) => Record(CommandKind.Destroy, entity, -1, 0);
         public void DestroyEntity(DeferredEntity entity) => Record(CommandKind.Destroy, default, RequirePending(entity), 0);
+
         public void Remove<T>(EntityHandle entity) where T : unmanaged => Record(CommandKind.Remove, entity, -1, _types.GetId<T>());
         public void Remove<T>(DeferredEntity entity) where T : unmanaged
         {
             int index = RequirePending(entity);
             Record(CommandKind.Remove, default, index, _types.GetId<T>());
         }
+
         public void Add<T>(EntityHandle entity, in T value) where T : unmanaged => RecordAdd(entity, -1, value);
         public void Add<T>(DeferredEntity entity, in T value) where T : unmanaged => RecordAdd(default, RequirePending(entity), value);
 
@@ -72,7 +75,7 @@ namespace MBG.Engine.Ecs.Commands
         /// </summary>
         public void Playback()
         {
-            _world.EnsureStructuralAccess();
+            _world.Execution.EnsureStructuralAccess();
             if (_commands.Count == 0) return;
 
             try
@@ -83,29 +86,7 @@ namespace MBG.Engine.Ecs.Commands
 
                     try
                     {
-                        if (command.Kind == CommandKind.Create)
-                        {
-                            _results[command.DeferredIndex] = _world.CreateEntity();
-                            continue;
-                        }
-
-                        var entity = command.DeferredIndex < 0 ? command.Entity : _results[command.DeferredIndex];
-                        if (command.DeferredIndex >= 0 && !entity.IsValid)
-                            throw new InvalidOperationException("The deferred entity's Create command has not executed.");
-
-                        switch (command.Kind)
-                        {
-                            case CommandKind.Destroy: _world.DestroyEntity(entity); break;
-
-                            case CommandKind.Add:
-                                var info = _types.GetInfo(command.ComponentId);
-                                info.AddTo(_world, entity, _payload.AsSpan(command.PayloadOffset, info.Size));
-                                break;
-
-                            case CommandKind.Remove: _types.GetInfo(command.ComponentId).RemoveFrom(_world, entity); break;
-
-                            default: throw new InvalidOperationException("Unknown command kind.");
-                        }
+                        Execute(command);
                     }
                     catch (Exception exception)
                     {
@@ -148,7 +129,33 @@ namespace MBG.Engine.Ecs.Commands
 
             for (int i = 0; i < _results.Count; i++)
                 if (_results[i].IsValid)
-                    results.Entities.Add(new(this, _epoch, i), _results[i]);
+                    results.Add(new(this, _epoch, i), _results[i]);
+        }
+
+        private void Execute(in CommandRecord command)
+        {
+            if (command.Kind == CommandKind.Create)
+            {
+                _results[command.DeferredIndex] = _world.CreateEntity();
+                return;
+            }
+
+            var entity = command.DeferredIndex < 0 ? command.Entity : _results[command.DeferredIndex];
+            if (command.DeferredIndex >= 0 && !entity.IsValid)
+                throw new InvalidOperationException("The deferred entity's Create command has not executed.");
+
+            switch (command.Kind)
+            {
+                case CommandKind.Destroy: _world.DestroyEntity(entity); break;
+
+                case CommandKind.Add:
+                    _types.Add(command.ComponentId, _world, entity, _payload.AsSpan(command.PayloadOffset));
+                    break;
+
+                case CommandKind.Remove: _types.Remove(command.ComponentId, _world, entity); break;
+
+                default: throw new InvalidOperationException("Unknown command kind.");
+            }
         }
 
         private void Record(CommandKind kind, EntityHandle entity, int deferredIndex, int componentId)
@@ -206,6 +213,7 @@ namespace MBG.Engine.Ecs.Commands
         {
             if (!Owns(entity) || _completed)
                 throw new ArgumentException("The deferred entity must be pending in this buffer's current batch.", nameof(entity));
+
             return entity.Index;
         }
     }

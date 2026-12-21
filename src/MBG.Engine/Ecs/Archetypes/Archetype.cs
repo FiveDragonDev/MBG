@@ -25,8 +25,8 @@ namespace MBG.Engine.Ecs.Archetypes
         {
             Registry = registry;
             ArchetypeId = archetypeId;
-            _componentIds = componentIds.ToArray();
 
+            _componentIds = componentIds.ToArray();
             ComponentTypes = new ComponentTypeInfo[_componentIds.Length];
             for (int i = 0; i < _componentIds.Length; i++) ComponentTypes[i] = components.GetInfo(_componentIds[i]);
 

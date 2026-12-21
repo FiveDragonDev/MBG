@@ -1,17 +1,17 @@
 using MBG.Engine.Ecs.Archetypes;
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Entities;
 
 namespace MBG.Engine.Ecs.Storage
 {
     /// <summary>Fixed-capacity managed SoA storage. Structural changes are coordinated by World.</summary>
     public sealed class Chunk
     {
-        public Archetype Archetype { get; }
-
         public int Capacity => _entities.Length;
         public int Count { get; private set; }
         
         public ReadOnlySpan<EntityHandle> Entities => _entities.AsSpan(0, Count);
+
+        public Archetype Archetype { get; }
 
         private readonly Dictionary<Type, ComponentColumn> _byType = [];
         private readonly EntityHandle[] _entities;

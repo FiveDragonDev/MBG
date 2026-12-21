@@ -1,4 +1,5 @@
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Commands.Deferred;
+using MBG.Engine.Ecs.Entities;
 
 namespace MBG.Engine.Ecs.Commands
 {
@@ -10,6 +11,7 @@ namespace MBG.Engine.Ecs.Commands
         internal CommandWriter(CommandBuffer buffer) => _buffer = buffer;
 
         public DeferredEntity CreateEntity() => _buffer.CreateEntity();
+
         public void DestroyEntity(EntityHandle entity) => _buffer.DestroyEntity(entity);
         public void DestroyEntity(DeferredEntity entity) => _buffer.DestroyEntity(entity);
 

@@ -1,5 +1,5 @@
 ﻿using MBG.Engine.Timing.Ticks;
-using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Access;
 
 namespace MBG.Engine.Scheduling.Systems
 {

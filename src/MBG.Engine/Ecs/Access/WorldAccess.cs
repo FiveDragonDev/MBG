@@ -1,7 +1,8 @@
+using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Queries;
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Queries.Iteration;
 
-namespace MBG.Engine.Ecs
+namespace MBG.Engine.Ecs.Access
 {
     /// <summary>Writes existing component values only. Refs expire on structural change.</summary>
     public readonly struct WorldAccess

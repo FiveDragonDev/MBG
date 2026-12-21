@@ -3,6 +3,7 @@ using MBG.Engine.Scheduling.Systems;
 using MBG.Engine.Timing.Ticks;
 using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Commands;
+using MBG.Engine.Ecs.Commands.Deferred;
 
 namespace MBG.Engine.Scheduling
 {
@@ -42,7 +43,7 @@ namespace MBG.Engine.Scheduling
             EnsureIdle();
             ArgumentNullException.ThrowIfNull(world);
 
-            world.BeginSystems();
+            world.Execution.BeginSystems();
             _running = true;
 
             State? state = null;
@@ -54,15 +55,15 @@ namespace MBG.Engine.Scheduling
                     state = _states.GetOrCreateValue(world);
                     while (state.Buffers.Count < _tickSystems.Count) state.Buffers.Add(new(world));
 
-                    DeferredEntityResolver resolver = new(state.Results);
+                    var resolver = state.Results.Resolver;
 
                     for (int i = 0; i < _tickSystems.Count; i++)
                         _tickSystems[i].Tick(world.ReadOnly, world.Access, ctx, state.Buffers[i].Writer, resolver);
                 }
                 finally
                 {
-                    world.EndSystems();
-                    state?.Results.Entities.Clear();
+                    world.Execution.EndSystems();
+                    state?.Results.Clear();
                 }
 
                 state.Results = new();
@@ -88,7 +89,7 @@ namespace MBG.Engine.Scheduling
             EnsureIdle();
             ArgumentNullException.ThrowIfNull(world);
 
-            world.BeginSystems();
+            world.Execution.BeginSystems();
             _running = true;
 
             try
@@ -98,7 +99,7 @@ namespace MBG.Engine.Scheduling
             }
             finally
             {
-                world.EndSystems();
+                world.Execution.EndSystems();
                 _running = false;
             }
         }

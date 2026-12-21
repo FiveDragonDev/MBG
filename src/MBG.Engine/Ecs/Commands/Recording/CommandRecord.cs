@@ -1,12 +1,13 @@
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Entities;
 
-namespace MBG.Engine.Ecs.Commands
+namespace MBG.Engine.Ecs.Commands.Recording
 {
     internal enum CommandKind : byte { Create, Destroy, Add, Remove }
 
     internal struct CommandRecord
     {
         public CommandKind Kind;
+
         public EntityHandle Entity;
 
         public int DeferredIndex;
