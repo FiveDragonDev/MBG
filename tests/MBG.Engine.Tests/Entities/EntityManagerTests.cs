@@ -120,19 +120,21 @@ namespace MBG.Engine.Tests.Entities
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void StructuralChangeInvalidatesEnumerator(bool create)
+        public void SnapshotSurvivesStructuralChange(bool create)
         {
             EntityManager manager = new();
             
             var entity = manager.Create();
-            var enumerator = manager.GetEntitiesSnapshot().GetEnumerator();
+            var snapshot = manager.GetEntitiesSnapshot();
+            var enumerator = snapshot.GetEnumerator();
 
             Assert.True(enumerator.MoveNext());
 
             if (create) manager.Create();
             else manager.Destroy(entity);
             
-            Assert.Throws<InvalidOperationException>(() => enumerator.MoveNext());
+            Assert.False(enumerator.MoveNext());
+            Assert.Equal(entity, Assert.Single(snapshot));
         }
 
         [Fact]

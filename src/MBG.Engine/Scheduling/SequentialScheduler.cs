@@ -1,36 +1,111 @@
-﻿using MBG.Engine.Scheduling.Systems;
+using System.Runtime.CompilerServices;
+using MBG.Engine.Scheduling.Systems;
 using MBG.Engine.Timing.Ticks;
 using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Commands;
 
 namespace MBG.Engine.Scheduling
 {
-    /// <summary>Runs systems in registration order. The host owns the playback barrier.</summary>
+    /// <summary>Single-threaded registration-order execution, including the playback barrier.
+    /// Each world has independent per-registration command buffers and creation results.</summary>
     public sealed class SequentialScheduler : IScheduler
     {
+        private sealed class State
+        {
+            internal readonly List<CommandBuffer> Buffers = [];
+            internal DeferredEntityResults Results = new();
+        }
+
+        private readonly ConditionalWeakTable<World, State> _states = [];
+
         private readonly List<ITickSystem> _tickSystems = [];
         private readonly List<IFrameSystem> _frameSystems = [];
 
+        private bool _running;
+
         public void AddTickSystem(ITickSystem system)
         {
+            EnsureIdle();
             ArgumentNullException.ThrowIfNull(system);
             _tickSystems.Add(system);
         }
+
         public void AddFrameSystem(IFrameSystem system)
         {
+            EnsureIdle();
             ArgumentNullException.ThrowIfNull(system);
             _frameSystems.Add(system);
         }
 
-        public void RunTick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandBuffer commands)
+        public void RunTick(World world, in TickContext ctx)
         {
-            foreach (var system in _tickSystems)
-                system.Tick(world, access, ctx, commands);
+            EnsureIdle();
+            ArgumentNullException.ThrowIfNull(world);
+
+            world.BeginSystems();
+            _running = true;
+
+            State? state = null;
+
+            try
+            {
+                try
+                {
+                    state = _states.GetOrCreateValue(world);
+                    while (state.Buffers.Count < _tickSystems.Count) state.Buffers.Add(new(world));
+
+                    DeferredEntityResolver resolver = new(state.Results);
+
+                    for (int i = 0; i < _tickSystems.Count; i++)
+                        _tickSystems[i].Tick(world.ReadOnly, world.Access, ctx, state.Buffers[i].Writer, resolver);
+                }
+                finally
+                {
+                    world.EndSystems();
+                    state?.Results.Entities.Clear();
+                }
+
+                state.Results = new();
+                foreach (var buffer in state.Buffers)
+                {
+                    try { buffer.Playback(); }
+                    finally { buffer.CopyResultsTo(state.Results); }
+                }
+            }
+            finally
+            {
+                // Discard any unplayed suffix after a system/playback failure.
+                if (state is not null)
+                    foreach (var buffer in state.Buffers)
+                        buffer.Clear();
+
+                _running = false;
+            }
         }
-        public void RunFrame(ReadOnlyWorld world, in ClockSnapshot clock)
+
+        public void RunFrame(World world, in ClockSnapshot clock)
         {
-            foreach (var system in _frameSystems)
-                system.Frame(world, clock);
+            EnsureIdle();
+            ArgumentNullException.ThrowIfNull(world);
+
+            world.BeginSystems();
+            _running = true;
+
+            try
+            {
+                foreach (var system in _frameSystems)
+                    system.Frame(world.ReadOnly, clock);
+            }
+            finally
+            {
+                world.EndSystems();
+                _running = false;
+            }
+        }
+
+        private void EnsureIdle()
+        {
+            if (_running) throw new InvalidOperationException("Scheduler execution and registration cannot be reentered.");
         }
     }
 }

@@ -172,7 +172,8 @@ namespace MBG.Engine.Entities
             Entities.CopyTo(destination);
         }
 
-        public IReadOnlyList<EntityHandle> GetEntitiesSnapshot() => _entities.AsReadOnly();
+        /// <summary>Returns a stable copy, unaffected by subsequent entity lifetime changes.</summary>
+        public IReadOnlyList<EntityHandle> GetEntitiesSnapshot() => Array.AsReadOnly([.. _entities]);
 
         #endregion
     }

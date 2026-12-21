@@ -28,7 +28,7 @@ namespace MBG.Engine.Tests.Runtime
         {
             public int Ticks;
 
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandBuffer commands)
+            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
             {
                 Ticks++;
             
@@ -97,12 +97,12 @@ namespace MBG.Engine.Tests.Runtime
 
         private sealed class Producer(EntityHandle entity, World owner) : ITickSystem
         {
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandBuffer commands)
+            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
             {
                 access.Get<Position>(entity).X += Fixed64.One;
                 if (!world.Has<Marker>(entity)) commands.Add(entity, new Marker());
 
-                Assert.Throws<InvalidOperationException>(() => commands.Playback());
+                Assert.Null(typeof(CommandWriter).GetMethod("Playback"));
                 Assert.Throws<InvalidOperationException>(() => owner.CreateEntity());
             }
         }
@@ -114,7 +114,7 @@ namespace MBG.Engine.Tests.Runtime
             
             public bool FrameMarker;
 
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandBuffer commands)
+            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
             {
                 TickMarkers.Add(world.Has<Marker>(entity));
                 Positions.Add(world.Get<Position>(entity).X);
@@ -179,7 +179,7 @@ namespace MBG.Engine.Tests.Runtime
         {
             public bool Fail = true;
             
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandBuffer commands)
+            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
             {
                 if (!Fail) return;
                 

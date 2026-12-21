@@ -12,6 +12,7 @@ namespace MBG.Engine.Ecs.Commands
     public sealed class CommandBuffer
     {
         public int Count => _commands.Count;
+        public CommandWriter Writer => new(this);
 
         private readonly World _world;
 
@@ -76,30 +77,46 @@ namespace MBG.Engine.Ecs.Commands
 
             try
             {
-                foreach (var command in _commands)
+                for (int index = 0; index < _commands.Count; index++)
                 {
-                    if (command.Kind == CommandKind.Create)
+                    var command = _commands[index];
+
+                    try
                     {
-                        _results[command.DeferredIndex] = _world.CreateEntity();
-                        continue;
+                        if (command.Kind == CommandKind.Create)
+                        {
+                            _results[command.DeferredIndex] = _world.CreateEntity();
+                            continue;
+                        }
+
+                        var entity = command.DeferredIndex < 0 ? command.Entity : _results[command.DeferredIndex];
+                        if (command.DeferredIndex >= 0 && !entity.IsValid)
+                            throw new InvalidOperationException("The deferred entity's Create command has not executed.");
+
+                        switch (command.Kind)
+                        {
+                            case CommandKind.Destroy: _world.DestroyEntity(entity); break;
+
+                            case CommandKind.Add:
+                                var info = _types.GetInfo(command.ComponentId);
+                                info.AddTo(_world, entity, _payload.AsSpan(command.PayloadOffset, info.Size));
+                                break;
+
+                            case CommandKind.Remove: _types.GetInfo(command.ComponentId).RemoveFrom(_world, entity); break;
+
+                            default: throw new InvalidOperationException("Unknown command kind.");
+                        }
                     }
-
-                    var entity = command.DeferredIndex < 0 ? command.Entity : _results[command.DeferredIndex];
-                    if (command.DeferredIndex >= 0 && !entity.IsValid)
-                        throw new InvalidOperationException("The deferred entity's Create command has not executed.");
-
-                    switch (command.Kind)
+                    catch (Exception exception)
                     {
-                        case CommandKind.Destroy: _world.DestroyEntity(entity); break;
+                        string target = command.DeferredIndex >= 0 ?
+                            $"DeferredEntity(epoch={_epoch}, index={command.DeferredIndex}), Entity={_results[command.DeferredIndex]}" :
+                            $"Entity={command.Entity}";
 
-                        case CommandKind.Add:
-                            var info = _types.GetInfo(command.ComponentId);
-                            info.AddTo(_world, entity, _payload.AsSpan(command.PayloadOffset, info.Size));
-                            break;
+                        string component = command.Kind is CommandKind.Add or CommandKind.Remove ?
+                            $", ComponentTypeId={command.ComponentId} (buffer-local)" : string.Empty;
 
-                        case CommandKind.Remove: _types.GetInfo(command.ComponentId).RemoveFrom(_world, entity); break;
-
-                        default: throw new InvalidOperationException("Unknown command kind.");
+                        throw new InvalidOperationException($"Playback command index={index}, operation={command.Kind}, {target}{component} failed.", exception);
                     }
                 }
             }
@@ -123,6 +140,15 @@ namespace MBG.Engine.Ecs.Commands
             _epoch = nextEpoch;
 
             _completed = false;
+        }
+
+        internal void CopyResultsTo(DeferredEntityResults results)
+        {
+            if (!_completed) return;
+
+            for (int i = 0; i < _results.Count; i++)
+                if (_results[i].IsValid)
+                    results.Entities.Add(new(this, _epoch, i), _results[i]);
         }
 
         private void Record(CommandKind kind, EntityHandle entity, int deferredIndex, int componentId)

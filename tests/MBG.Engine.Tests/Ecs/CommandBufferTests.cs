@@ -17,6 +17,33 @@ namespace MBG.Engine.Tests.Ecs
         }
 
         [Fact]
+        public void ClearingAndReusingOneBufferDoesNotAffectAnother()
+        {
+            World world = new();
+            CommandBuffer first = new(world);
+            CommandBuffer second = new(world);
+
+            var a = first.Writer.CreateEntity();
+            first.Writer.Add(a, new Small { Value = 9 });
+
+            var stale = second.Writer.CreateEntity();
+            second.Clear();
+
+            var b = second.Writer.CreateEntity();
+            first.Playback();
+            second.Playback();
+
+            Assert.Equal(9, world.Get<Small>(first.Resolve(a)).Value);
+
+            Assert.True(world.IsAlive(second.Resolve(b)));
+            Assert.False(second.TryResolve(stale, out _));
+            Assert.False(first.TryResolve(b, out _));
+
+            second.Clear();
+            Assert.True(first.TryResolve(a, out _));
+        }
+
+        [Fact]
         public void DeferredCreationCopiesArbitraryPayloadAndResolvesAfterPlayback()
         {
             World world = new();
