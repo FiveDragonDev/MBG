@@ -3,6 +3,7 @@ namespace MBG.Engine.Ecs.Archetypes
     public readonly struct ArchetypeSignature
     {
         public int Count => _componentIds?.Length ?? 0;
+
         private ReadOnlySpan<int> Ids => _componentIds;
 
         private readonly int[]? _componentIds;

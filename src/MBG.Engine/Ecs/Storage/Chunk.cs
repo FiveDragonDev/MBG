@@ -13,9 +13,9 @@ namespace MBG.Engine.Ecs.Storage
         
         public ReadOnlySpan<EntityHandle> Entities => _entities.AsSpan(0, Count);
 
+        private readonly Dictionary<Type, ComponentColumn> _byType = [];
         private readonly EntityHandle[] _entities;
         private readonly ComponentColumn[] _columns;
-        private readonly Dictionary<Type, ComponentColumn> _byType = [];
 
         internal Chunk(Archetype archetype, int capacity)
         {
@@ -56,6 +56,15 @@ namespace MBG.Engine.Ecs.Storage
             _entities[row] = entity;
 
             return row;
+        }
+
+        internal bool Has<T>() where T : unmanaged => _byType.ContainsKey(typeof(T));
+
+        internal Span<T> GetSpan<T>() where T : unmanaged
+        {
+            if (!_byType.TryGetValue(typeof(T), out var column))
+                throw new InvalidOperationException("The archetype does not contain this component.");
+            return ((ComponentColumn<T>)column).GetSpan(Count);
         }
 
         /// <summary>Returns the entity moved into row, or None when the last row was removed.</summary>

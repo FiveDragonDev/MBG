@@ -1,5 +1,7 @@
 using MBG.Engine.Ecs.Components;
 using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace MBG.Engine.Ecs.Archetypes
 {
@@ -13,6 +15,7 @@ namespace MBG.Engine.Ecs.Archetypes
 
         private readonly ComponentRegistry _components;
         private readonly Dictionary<int, Archetype> _byHash = [];
+        private readonly List<Archetype> _ordered = [];
 
         public ArchetypeRegistry(ComponentRegistry components)
         {
@@ -58,6 +61,8 @@ namespace MBG.Engine.Ecs.Archetypes
             }
         }
 
+        internal Archetype GetAt(int index) => Unsafe.Add(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(_ordered)), index);
+
         private Archetype GetOrCreateCanonical(ReadOnlySpan<int> componentIds)
         {
             HashCode hash = new();
@@ -72,9 +77,11 @@ namespace MBG.Engine.Ecs.Archetypes
                 if (componentIds.SequenceEqual(candidate.ComponentIds)) return candidate;
 
             int nextCount = checked(Count + 1);
+            _ordered.EnsureCapacity(nextCount);
             Archetype archetype = new(this, _components, Count, componentIds, first);
             
             _byHash[key] = archetype;
+            _ordered.Add(archetype);
             Count = nextCount;
             
             return archetype;

@@ -12,9 +12,10 @@ namespace MBG.Engine.Ecs.Storage
     internal sealed class ComponentColumn<T>(int capacity) : ComponentColumn where T : unmanaged
     {
         public override int Capacity => _values.Length;
-        public ref T GetRef(int row) => ref _values[row];
-
+        
         private readonly T[] _values = new T[capacity];
+
+        public ref T GetRef(int row) => ref _values[row];
 
         public override void CopyTo(int sourceRow, ComponentColumn destination, int destinationRow)
         {
@@ -29,5 +30,7 @@ namespace MBG.Engine.Ecs.Storage
             if (row != lastRow) _values[row] = _values[lastRow];
             _values[lastRow] = default;
         }
+
+        internal Span<T> GetSpan(int count) => _values.AsSpan(0, count);
     }
 }
