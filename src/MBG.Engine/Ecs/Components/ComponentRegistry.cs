@@ -1,0 +1,50 @@
+using System.Runtime.CompilerServices;
+
+namespace MBG.Engine.Ecs.Components
+{
+    /// <summary>Assigns positive, registry-local IDs to unmanaged component types. Not thread-safe.</summary>
+    public sealed class ComponentRegistry
+    {
+        private sealed class TypeInfo<T>(int id) :
+            ComponentTypeInfo(id, typeof(T), Unsafe.SizeOf<T>())
+            where T : unmanaged
+        {
+            public override Array CreateStorage(int capacity)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+                return new T[capacity];
+            }
+        }
+
+        public int Count => _types.Count;
+
+        private readonly Dictionary<Type, ComponentTypeInfo> _byType = [];
+        private readonly List<ComponentTypeInfo> _types = [];
+
+        /// <summary>Registers T on first use; subsequent calls reuse its ID without allocating.</summary>
+        public int GetId<T>() where T : unmanaged
+        {
+            if (_byType.TryGetValue(typeof(T), out var existing)) return existing.ComponentTypeId;
+
+            int id = checked(_types.Count + 1);
+            _types.EnsureCapacity(id);
+
+            TypeInfo<T> info = new(id);
+            
+            _byType.Add(typeof(T), info);
+            _types.Add(info);
+            
+            return id;
+        }
+
+        public ComponentTypeInfo GetInfo(int componentTypeId)
+        {
+            if (!IsRegistered(componentTypeId))
+                throw new ArgumentOutOfRangeException(nameof(componentTypeId));
+
+            return _types[componentTypeId - 1];
+        }
+
+        internal bool IsRegistered(int componentTypeId) => componentTypeId > 0 && componentTypeId <= Count;
+    }
+}
