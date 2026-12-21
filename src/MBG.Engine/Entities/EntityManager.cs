@@ -151,7 +151,7 @@ namespace MBG.Engine.Entities
             Entities.CopyTo(destination);
         }
 
-        public IEnumerable<EntityHandle> GetEntities() => _entities;
+        public IReadOnlyList<EntityHandle> GetEntitiesSnapshot() => _entities.AsReadOnly();
 
         #endregion
     }
