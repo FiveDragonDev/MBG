@@ -23,7 +23,7 @@ namespace MBG.Engine.Tests.Entities
             Assert.False(manager.Destroy(first));
             Assert.True(manager.IsAlive(second));
 
-            Assert.Single(manager);
+            Assert.Single(manager.GetEntities());
         }
 
         [Fact]
@@ -62,7 +62,7 @@ namespace MBG.Engine.Tests.Entities
             manager.Clear();
             manager.Clear();
 
-            Assert.Empty(manager);
+            Assert.Empty(manager.GetEntities());
             Assert.Equal(capacity, manager.Capacity);
 
             for (int i = 0; i < old.Length; i++) manager.Create();
@@ -94,7 +94,7 @@ namespace MBG.Engine.Tests.Entities
                 }
 
                 Assert.Equal(live.Count, manager.Count);
-                Assert.True(live.SetEquals(manager));
+                Assert.True(live.SetEquals(manager.GetEntities()));
                 Assert.All(live, entity => Assert.True(manager.IsAlive(entity)));
             }
 
@@ -114,7 +114,7 @@ namespace MBG.Engine.Tests.Entities
 
             foreach (var entity in snapshot) Assert.True(manager.Destroy(entity));
 
-            Assert.Empty(manager);
+            Assert.Empty(manager.GetEntities());
         }
 
         [Theory]
@@ -125,7 +125,7 @@ namespace MBG.Engine.Tests.Entities
             EntityManager manager = new();
             
             var entity = manager.Create();
-            var enumerator = manager.GetEnumerator();
+            var enumerator = manager.GetEntities().GetEnumerator();
 
             Assert.True(enumerator.MoveNext());
 
@@ -146,7 +146,7 @@ namespace MBG.Engine.Tests.Entities
 
             Assert.True(manager.Capacity >= 100);
             Assert.True(manager.IsAlive(entity));
-            Assert.Single(manager);
+            Assert.Single(manager.GetEntities());
 
             Assert.Throws<ArgumentOutOfRangeException>(() => manager.EnsureCapacity(-1));
             Assert.Throws<ArgumentOutOfRangeException>(() => manager.EnsureCapacity(EntityManager.MaxCapacity + 1));

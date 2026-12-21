@@ -1,22 +1,23 @@
-using System.Collections;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace MBG.Engine.Entities
 {
     /// <summary>Owns entity lifetimes and reuses IDs without reviving stale handles.</summary>
-    public sealed class EntityManager : IReadOnlyCollection<EntityHandle>
+    public sealed class EntityManager
     {
         private struct Slot
         {
-            public ulong Generation { get; set; }
-            public int DenseIndex { get; set; }
-            public int NextFree { get; set; }
+            public ulong Generation;
+            public int DenseIndex;
+            public int NextFree;
         }
 
         #region Constants
 
         public const int MaxCapacity = (int)EntityHandle.MaxIdValue + 1;
+
+        private const int InvalidIndex = -1;
 
         #endregion
 
@@ -34,6 +35,12 @@ namespace MBG.Engine.Entities
             get => _slots.Length;
         }
 
+        public ReadOnlySpan<EntityHandle> Entities
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => CollectionsMarshal.AsSpan(_entities);
+        }
+
         #endregion
 
         private Slot[] _slots = [];
@@ -49,10 +56,12 @@ namespace MBG.Engine.Entities
         public EntityHandle Create()
         {
             int id;
+
             if (_freeHead >= 0)
             {
                 id = _freeHead;
                 _freeHead = _slots[id].NextFree;
+                _slots[id].NextFree = InvalidIndex;
             }
             else
             {
@@ -62,13 +71,14 @@ namespace MBG.Engine.Entities
                 EnsureCapacity(_slotCount + 1);
                 id = _slotCount++;
                 _slots[id].Generation = 1;
+                _slots[id].DenseIndex = InvalidIndex;
             }
 
             ref Slot slot = ref _slots[id];
-            
+
             var entity = EntityHandle.FromIdGenUnsafe((uint)id, slot.Generation);
             slot.DenseIndex = _entities.Count;
-            
+
             _entities.Add(entity);
 
             return entity;
@@ -89,7 +99,7 @@ namespace MBG.Engine.Entities
                 _slots[(int)moved.Id].DenseIndex = slot.DenseIndex;
             }
             _entities.RemoveAt(lastIndex);
-            slot.DenseIndex = -1;
+            slot.DenseIndex = InvalidIndex;
 
             if (slot.Generation < EntityHandle.MaxGenValue)
             {
@@ -115,8 +125,7 @@ namespace MBG.Engine.Entities
 
         public void Clear()
         {
-            for (int i = _entities.Count - 1; i >= 0; i--)
-                Destroy(_entities[i]);
+            while (Count > 0) Destroy(_entities[^1]);
         }
 
         public void EnsureCapacity(int capacity)
@@ -126,7 +135,9 @@ namespace MBG.Engine.Entities
 
             if (capacity <= Capacity) return;
 
-            int newCapacity = Math.Max(capacity, Math.Min(MaxCapacity, Math.Max(4, Capacity * 2)));
+            int doubledCapacity = Capacity <= MaxCapacity / 2 ? Capacity * 2 : MaxCapacity;
+            int newCapacity = Math.Max(capacity, Math.Max(4, doubledCapacity));
+
             _entities.EnsureCapacity(newCapacity);
 
             Array.Resize(ref _slots, newCapacity);
@@ -137,13 +148,10 @@ namespace MBG.Engine.Entities
             if (destination.Length < Count)
                 throw new ArgumentException("The destination is smaller than the entity count.", nameof(destination));
 
-            CollectionsMarshal.AsSpan(_entities).CopyTo(destination);
+            Entities.CopyTo(destination);
         }
 
-        public List<EntityHandle>.Enumerator GetEnumerator() => _entities.GetEnumerator();
-
-        IEnumerator<EntityHandle> IEnumerable<EntityHandle>.GetEnumerator() => GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        public IEnumerable<EntityHandle> GetEntities() => _entities;
 
         #endregion
     }
