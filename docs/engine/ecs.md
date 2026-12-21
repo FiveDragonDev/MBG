@@ -1,5 +1,62 @@
 # ECS World and structural operations
 
+## Deferred structural commands
+
+`MBG.Engine.Ecs.Commands.CommandBuffer` binds to a World at construction. Independent
+buffers can target the same or different worlds; playback order between buffers is
+chosen by the caller. Recording and playback are single-threaded.
+
+```csharp
+CommandBuffer commands = new(world);
+DeferredEntity pending = commands.CreateEntity();
+commands.Add(pending, new Position { X = 10 });
+commands.Add(pending, new Velocity { X = 2 });
+commands.Playback();
+EntityHandle entity = commands.Resolve(pending);
+```
+
+DestroyEntity, Add<T> and Remove<T> accept either EntityHandle or DeferredEntity.
+Recording does not change World, even when a component type is new. Buffers keep
+their own unmanaged type descriptors and copy payload bytes at recording time.
+Descriptors are allocated once per type per buffer. Commands are struct records
+in a reusable list, payloads occupy a reusable byte array, and creation results
+occupy a reusable handle list. There are no boxed components or per-command
+objects/delegates. Payload sizes use the managed size of T and are not limited to
+64 bits. These bytes are in-process data, not a serialization format.
+
+Playback centrally interprets commands in recording order and calls World.
+Recording inside Query is allowed. Playback inside any active Query is rejected
+before execution, preserving pending commands and results for a later attempt.
+Changes are visible immediately after playback returns.
+
+| Case | Behavior |
+| --- | --- |
+| Destroy dead/stale/default handle | No-op |
+| Remove missing component or dead/stale/default handle | No-op |
+| Add existing component | InvalidOperationException during playback |
+| Add to dead/stale/default handle | InvalidOperationException during playback |
+| Default, foreign or expired DeferredEntity as command target | ArgumentException during recording |
+| Resolve before Create has executed | InvalidOperationException; TryResolve returns false |
+| Create followed by Destroy | Resolve returns the created, now dead handle |
+
+A DeferredEntity is issued only when its Create command is recorded, so commands
+cannot precede their ticket's creation. Deferred tickets are not component payload
+patches: entity references inside arbitrary component fields are not auto-resolved.
+
+Playback is not a batch transaction. On execution failure, the completed prefix
+remains applied, the failing structural operation preserves World's invariants,
+and the unexecuted suffix is discarded. Commands and payload length are cleared
+in finally. Successfully executed Create results remain resolvable even after a
+later command fails; skipped Create results are unresolved.
+
+Creation results remain available until Clear or the next successful recording
+operation. Tickets from the completed batch cannot be command targets: resolve
+them to EntityHandle first. Resolve does not imply liveness; use World.IsAlive.
+Repeated playback without new commands is a no-op and retains results. Clear
+discards commands and results and invalidates tickets. Both operations preserve
+allocated capacities for reuse. Discarding a completed buffer never destroys its
+previously created entities.
+
 `MBG.Engine.Ecs.World` owns its entity manager, component registry and archetype
 registry. It is single-threaded. Handles and component IDs are world-local;
 the packed entity handle does not encode a world ID.

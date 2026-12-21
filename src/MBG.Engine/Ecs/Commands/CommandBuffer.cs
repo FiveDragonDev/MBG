@@ -1,0 +1,186 @@
+using MBG.Engine.Ecs.Components;
+using MBG.Engine.Entities;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace MBG.Engine.Ecs.Commands
+{
+    /// <summary>
+    /// Single-threaded, world-bound structural command buffer. Playback is ordered, not transactional.
+    /// Creation results survive playback until Clear or the next successful recording operation.
+    /// </summary>
+    public sealed class CommandBuffer
+    {
+        public int Count => _commands.Count;
+
+        private readonly World _world;
+
+        private readonly ComponentRegistry _types = new();
+        private readonly List<CommandRecord> _commands = [];
+        private readonly List<EntityHandle> _results = [];
+
+        private byte[] _payload = [];
+        private int _payloadLength;
+        private long _epoch = 1;
+        private bool _completed;
+
+        public CommandBuffer(World world)
+        {
+            ArgumentNullException.ThrowIfNull(world);
+            _world = world;
+        }
+
+        public DeferredEntity CreateEntity()
+        {
+            ReserveCommand();
+            _results.EnsureCapacity(_completed ? 1 : checked(_results.Count + 1));
+
+            BeginRecording();
+            int index = _results.Count;
+            _results.Add(default);
+            _commands.Add(new() { Kind = CommandKind.Create, DeferredIndex = index });
+
+            return new(this, _epoch, index);
+        }
+
+        public void DestroyEntity(EntityHandle entity) => Record(CommandKind.Destroy, entity, -1, 0);
+        public void DestroyEntity(DeferredEntity entity) => Record(CommandKind.Destroy, default, RequirePending(entity), 0);
+        public void Remove<T>(EntityHandle entity) where T : unmanaged => Record(CommandKind.Remove, entity, -1, _types.GetId<T>());
+        public void Remove<T>(DeferredEntity entity) where T : unmanaged
+        {
+            int index = RequirePending(entity);
+            Record(CommandKind.Remove, default, index, _types.GetId<T>());
+        }
+        public void Add<T>(EntityHandle entity, in T value) where T : unmanaged => RecordAdd(entity, -1, value);
+        public void Add<T>(DeferredEntity entity, in T value) where T : unmanaged => RecordAdd(default, RequirePending(entity), value);
+
+        /// <summary>Returns the created handle, even if a later command destroyed it. Check World.IsAlive separately.</summary>
+        public bool TryResolve(DeferredEntity entity, out EntityHandle handle)
+        {
+            handle = _completed && Owns(entity) ? _results[entity.Index] : default;
+
+            return handle.IsValid;
+        }
+
+        public EntityHandle Resolve(DeferredEntity entity) => TryResolve(entity, out var handle) ? handle :
+            throw new InvalidOperationException("The deferred entity has not been created, is foreign, or has expired.");
+
+        /// <summary>
+        /// Executes in recording order. On failure, earlier commands remain applied and the remainder is discarded.
+        /// A query-access rejection occurs before execution and preserves the pending batch.
+        /// </summary>
+        public void Playback()
+        {
+            _world.EnsureStructuralAccess();
+            if (_commands.Count == 0) return;
+
+            try
+            {
+                foreach (var command in _commands)
+                {
+                    if (command.Kind == CommandKind.Create)
+                    {
+                        _results[command.DeferredIndex] = _world.CreateEntity();
+                        continue;
+                    }
+
+                    var entity = command.DeferredIndex < 0 ? command.Entity : _results[command.DeferredIndex];
+                    if (command.DeferredIndex >= 0 && !entity.IsValid)
+                        throw new InvalidOperationException("The deferred entity's Create command has not executed.");
+
+                    switch (command.Kind)
+                    {
+                        case CommandKind.Destroy: _world.DestroyEntity(entity); break;
+
+                        case CommandKind.Add:
+                            var info = _types.GetInfo(command.ComponentId);
+                            info.AddTo(_world, entity, _payload.AsSpan(command.PayloadOffset, info.Size));
+                            break;
+
+                        case CommandKind.Remove: _types.GetInfo(command.ComponentId).RemoveFrom(_world, entity); break;
+
+                        default: throw new InvalidOperationException("Unknown command kind.");
+                    }
+                }
+            }
+            finally
+            {
+                _commands.Clear();
+                _payloadLength = 0;
+                _completed = true;
+            }
+        }
+
+        /// <summary>Discards pending commands and creation results, retaining allocated capacities.</summary>
+        public void Clear()
+        {
+            long nextEpoch = checked(_epoch + 1);
+
+            _commands.Clear();
+            _results.Clear();
+
+            _payloadLength = 0;
+            _epoch = nextEpoch;
+
+            _completed = false;
+        }
+
+        private void Record(CommandKind kind, EntityHandle entity, int deferredIndex, int componentId)
+        {
+            ReserveCommand();
+            BeginRecording();
+
+            _commands.Add(new() { Kind = kind, Entity = entity, DeferredIndex = deferredIndex, ComponentId = componentId });
+        }
+
+        private void RecordAdd<T>(EntityHandle entity, int deferredIndex, in T value) where T : unmanaged
+        {
+            int id = _types.GetId<T>();
+            int size = Unsafe.SizeOf<T>();
+            int required = checked(_payloadLength + size);
+            ReserveCommand();
+
+            if (required > _payload.Length)
+                Array.Resize(ref _payload, (int)Math.Max(required,
+                    Math.Min(Array.MaxLength, Math.Max(256L, _payload.Length * 2L))));
+
+            BeginRecording();
+
+            MemoryMarshal.Write(_payload.AsSpan(_payloadLength, size), in value);
+            _commands.Add(new()
+            {
+                Kind = CommandKind.Add,
+                Entity = entity,
+                DeferredIndex = deferredIndex,
+                ComponentId = id,
+                PayloadOffset = _payloadLength
+            });
+
+            _payloadLength += size;
+        }
+
+        private void ReserveCommand()
+        {
+            if (_completed && _epoch == long.MaxValue) throw new InvalidOperationException("Command buffer epochs exhausted.");
+            _commands.EnsureCapacity(checked(_commands.Count + 1));
+        }
+
+        private void BeginRecording()
+        {
+            if (!_completed) return;
+            _epoch++;
+            _results.Clear();
+            _completed = false;
+        }
+
+        private bool Owns(DeferredEntity entity) => ReferenceEquals(entity.Owner, this) &&
+            entity.Epoch == _epoch && (uint)entity.Index < (uint)_results.Count;
+
+        private int RequirePending(DeferredEntity entity)
+        {
+            if (!Owns(entity) || _completed)
+                throw new ArgumentException("The deferred entity must be pending in this buffer's current batch.", nameof(entity));
+            return entity.Index;
+        }
+    }
+}

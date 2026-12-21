@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using MBG.Engine.Ecs.Storage;
+using System.Runtime.InteropServices;
+using MBG.Engine.Entities;
 
 namespace MBG.Engine.Ecs.Components
 {
@@ -10,13 +12,16 @@ namespace MBG.Engine.Ecs.Components
             ComponentTypeInfo(id, typeof(T), Unsafe.SizeOf<T>())
             where T : unmanaged
         {
-            internal override ComponentColumn CreateColumn(int capacity) => new ComponentColumn<T>(capacity);
-
             public override Array CreateStorage(int capacity)
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(capacity);
                 return new T[capacity];
             }
+
+            internal override ComponentColumn CreateColumn(int capacity) => new ComponentColumn<T>(capacity);
+            internal override void AddTo(World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
+                world.Add(entity, MemoryMarshal.Read<T>(payload));
+            internal override void RemoveFrom(World world, EntityHandle entity) => world.Remove<T>(entity);
         }
 
         public int Count => _types.Count;

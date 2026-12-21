@@ -206,7 +206,7 @@ namespace MBG.Engine.Ecs
             if (moved.IsValid) _entities.SetLocation(moved, new(source.Chunk, source.Row));
         }
 
-        private void EnsureStructuralAccess()
+        internal void EnsureStructuralAccess()
         {
             if (_queryLeases.Count != 0)
                 throw new InvalidOperationException("Structural changes are not allowed during query iteration.");
