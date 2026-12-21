@@ -1,9 +1,13 @@
 # Entity lifetimes
 
-`MBG.Engine.Entities.EntityManager` owns entity lifetimes for a single ECS world.
+[Engine](README.md) | [ECS world](ecs.md)
+
+`MBG.Engine.Ecs.Entities.EntityManager` owns entity lifetimes for a single ECS world.
 It uses the 64-bit `EntityHandle`: a 24-bit slot ID and a 40-bit generation.
 
 ```csharp
+using MBG.Engine.Ecs.Entities;
+
 EntityManager entities = new(initialCapacity: 256);
 EntityHandle entity = entities.Create();
 
@@ -41,5 +45,8 @@ Handles are manager-local: two managers may issue
 identical handles, so `IsAlive` cannot detect a handle passed from another world.
 `EntityHandle.IsValid` only checks the handle's encoding; use `IsAlive` for liveness.
 
-The future ECS world must coordinate component cleanup with entity destruction;
-this manager stores identity and lifetime data only.
+`World` coordinates component cleanup, chunk row removal and entity locations with
+entity destruction. For entities with components, use `World.CreateEntity` and
+`World.DestroyEntity`; the standalone manager stores identity and lifetime data only.
+
+Source: [entity storage](../../src/MBG.Engine/Ecs/Entities).

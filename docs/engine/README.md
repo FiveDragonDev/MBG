@@ -10,6 +10,8 @@ end-of-tick command playback and a complete movement/frame example.
 
 [Entity lifetimes](entities.md): entity creation, destruction, generations and iteration.
 
+[ECS world](ecs.md): components, queries, access views and deferred commands.
+
 The engine separates fixed-step state updates from frame updates. One `SimulationHost.Update()` call is a frame and can execute zero, one, or multiple ticks.
 
 ## Components
@@ -20,19 +22,20 @@ The engine separates fixed-step state updates from frame updates. One `Simulatio
 | `SimulationClock` | Converts time-source deltas into queued ticks |
 | `TickRate` | Defines tick frequency and fixed step |
 | `TickContext` | Describes current simulation time |
+| `ClockSnapshot` | Immutable clock value passed to frame systems |
 | `SimulationPolice` | Stores execution settings |
 | `SimulationHost` | Advances the clock and invokes the scheduler |
-| `IScheduler` | Controls registered system calls |
+| `IScheduler` | Controls system phases, calls and structural playback |
 
 `SimulationPolice` is the exact name in the current API.
 
 ## Update sequence
 
-1. Unless paused, the host calls `AdvanceClamped(MaxTicksPerFrame)`.
+1. The host rejects recursive updates and checks structural access, then calls `AdvanceClamped(MaxTicksPerFrame)`.
 2. The clock reads the time source and accumulates the positive delta from the previous reading.
 3. Complete ticks are extracted from the accumulator; the remainder is retained.
-4. The host calls `TryStep` until the queue is empty, passing each context to `RunTick`.
-5. `RunFrame` runs after ticks, including while paused.
+4. The host calls `TryStep` until the queue is empty, passing the world and each context to `RunTick`. The sequential scheduler runs all tick systems, then plays back their command buffers.
+5. The host captures `GetSnapshot()` and calls `RunFrame(World, snapshot)` once, even when no tick ran.
 
 The `IScheduler` implementation defines system order. The host has no system list.
 
@@ -58,18 +61,21 @@ For visual interpolation, the application stores previous and current states and
 
 The clock captures the initial `Elapsed` at construction. Zero and negative deltas produce no new ticks; advance the source monotonically during normal execution.
 
-## Pause and workload limits
+## Workload limits
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
-| `IsSimulationPaused` | `false` | Skips clock advancement and ticks; frames continue |
 | `MaxTicksPerFrame` | `5` | Limits new ticks retained after advancement |
-| `TimeScale` | `Fixed64.One` | Stored; currently not applied by the host |
-| `DropExcessTicks` | `true` | Stored; currently not checked by the host |
 
-`AdvanceClamped` drops excess **new** ticks regardless of `DropExcessTicks`. Their time is excluded from `TickContext.Elapsed`. Supply a nonnegative limit; the property has no built-in validation.
+`AdvanceClamped` drops excess **new** ticks. Their time is excluded from
+`TickContext.Elapsed`. Supply a strictly positive limit: the property setter does
+not validate it, but `AdvanceClamped` throws `ArgumentOutOfRangeException` for zero
+or negative values before advancing time.
 
-While paused, the host does not update the last time-source reading. If the source continues advancing, the first update after resuming includes paused time and applies the limit. This matters with a continuously running stopwatch.
+`IsSimulationPaused`, `TimeScale` and `DropExcessTicks` are commented out in the
+current source and are not public settings. The host advances the clock on every
+update. Skipping host updates while a time source continues running causes the
+next update to include that elapsed interval and apply the tick limit.
 
 The limit reduces system calls, but `Advance()` still iterates over all accumulated complete steps. It does not guarantee constant processing time for large time jumps.
 
@@ -93,6 +99,9 @@ When using `SimulationClock` directly, call `Advance` or `AdvanceClamped`, then 
 `Advance()` returns the number of **newly** allocated steps, not total queue length. `TryStep()` neither reads time nor changes the accumulator remainder. All ticks consumed after one `Advance` therefore share `Alpha` but have distinct `Tick` and `Elapsed` values.
 
 Each `Current` access constructs a new `TickContext` from `_tick`, the step, and the remainder. Reading `Current` does not advance the simulation.
+
+`IClock.GetSnapshot()` captures that context in a `ClockSnapshot`. Unlike the live
+clock, a captured snapshot does not change as later ticks complete.
 
 ### TimeSpan conversion scale
 

@@ -1,5 +1,12 @@
 # ECS World and structural operations
 
+[Engine](README.md) | [System integration](ecs-systems.md) | [Entity lifetimes](entities.md)
+
+The snippets use `MBG.Engine.Ecs` for `World`, `MBG.Engine.Ecs.Access` for access
+views, `MBG.Engine.Ecs.Entities` for handles, `MBG.Engine.Ecs.Queries` for queries,
+`MBG.Engine.Ecs.Commands` for command buffers, and
+`MBG.Engine.Ecs.Commands.Deferred` for deferred tickets.
+
 ## Deferred structural commands
 
 `MBG.Engine.Ecs.Commands.CommandBuffer` binds to a World at construction. Independent
@@ -28,6 +35,11 @@ Playback centrally interprets commands in recording order and calls World.
 Recording inside Query is allowed. Playback inside any active Query is rejected
 before execution, preserving pending commands and results for a later attempt.
 Changes are visible immediately after playback returns.
+
+Failures while executing a command are wrapped in `InvalidOperationException`
+with the zero-based command index, operation, target and, when applicable,
+buffer-local component type ID. The original exception is available as
+`InnerException`.
 
 | Case | Behavior |
 | --- | --- |
@@ -167,6 +179,7 @@ the restricted writable facade; velocity columns are consumed read-only.
 
 ```csharp
 using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Access;
 using MBG.Engine.Ecs.Queries;
 
 public struct Position { public float X; public float Y; }

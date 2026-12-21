@@ -1,47 +1,72 @@
 # ECS systems and fixed ticks
 
+[Engine](README.md) | [ECS world](ecs.md) | [Systems and interpolation](systems.md)
+
 SimulationHost accepts World as the first constructor argument. The original
 constructor remains available and creates a World exposed by host.World.
 Clock owns time accumulation, Scheduler owns system invocation order, World owns
-state, and Host owns the structural playback barrier.
+state, and Scheduler owns the structural playback barrier and system-phase guards.
 
 Contracts retain the existing Tick/Frame names:
 
-- ITickSystem.Tick(ReadOnlyWorld, WorldAccess, in TickContext, CommandBuffer)
+- ITickSystem.Tick(ReadOnlyWorld, WorldAccess, in TickContext, CommandWriter, DeferredEntityResolver)
 - IFrameSystem.Frame(ReadOnlyWorld, in ClockSnapshot)
 
 SequentialScheduler invokes systems in registration order. Register systems before
-execution. For each fixed tick Host invokes **all tick systems, then Playback**.
+execution. For each fixed tick Scheduler invokes **all tick systems, then Playback**
+of each registration's independent command buffer, in registration order.
 Value writes are immediately visible to later tick systems. Structural commands
 are invisible until the end of that tick, then visible to the next tick and frame.
-After zero or more ticks Host invokes frame systems once, including while paused.
-The existing clock accumulation, clamping and pause behavior are unchanged.
+After zero or more ticks Host invokes frame systems once with a `ClockSnapshot`.
+The host currently has no pause setting; see [clock behavior](README.md).
 
 World rejects structural operations and Playback during both system phases,
 including calls through separately captured World references. Query leases remain
 an additional restriction. Systems must dispose manual enumerators and must not
-retain writable access or the command buffer for use outside Tick. Frame receives
+retain writable access or the command writer for use outside Tick. Frame receives
 only a read-only live view; it may update its own render/UI state. This is an API
 contract for cooperating single-threaded systems, not a sandbox for arbitrary code.
 
 Tick exceptions discard pending commands and propagate; prior value writes and
 the clock step are not rolled back. Playback failure retains its already applied
 prefix under the CommandBuffer contract and skips the frame for that Update.
-Host releases system-phase restrictions in finally and rejects recursive Update.
-Results from deferred creation remain resolvable until the next tick clears the
-buffer. The barrier is outside Scheduler, allowing later phase-based scheduling
-without changing Clock.
+Scheduler releases system-phase restrictions in finally and rejects recursive
+execution or registration during callbacks. Host rejects recursive Update.
+
+## Deferred creation across ticks
+
+Each tick registration has a separate command buffer per world. The `CommandWriter`
+allows recording only: systems cannot call Playback, Clear or Resolve through it.
+Keep a `DeferredEntity` ticket returned by `commands.CreateEntity()` and use
+`resolver.TryResolve(ticket, out var entity)` during the next tick to obtain its
+handle. All tick systems share the previous playback's creation results, including
+results from other registrations. Check `world.IsAlive(entity)` separately.
+
+A ticket can be used as a command target only in the buffer and batch that created
+it. To refer to a previous tick's creation or another registration's entity,
+resolve the ticket and record commands against the resulting `EntityHandle`.
+Results are invalidated after all tick callbacks finish, even if a callback throws.
+A tick that records a creation cannot resolve that creation before playback.
+
+Playback failures preserve already applied operations and collect successful
+creation results from the failing buffer as well as earlier buffers. Later
+buffers are discarded. Every buffer is cleared after the tick; the scheduler's
+shared results remain available to the next tick. Clock steps and prior component
+writes are not rolled back when an update fails.
 
 ## Complete example
 
-The executable equivalent is covered by Runtime/SimulationHostTests.cs.
+The host integration is covered by
+[SimulationHostTests.cs](../../tests/MBG.Engine.Tests/Runtime/SimulationHostTests.cs).
 
 ```csharp
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Access;
 using MBG.Engine.Ecs.Commands;
+using MBG.Engine.Ecs.Commands.Deferred;
 using MBG.Engine.Ecs.Queries;
-using MBG.Engine.Entities;
+using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Runtime;
 using MBG.Engine.Scheduling;
 using MBG.Engine.Scheduling.Systems;
@@ -72,7 +97,8 @@ public struct Velocity { public Fixed64 X; }
 
 public sealed class MovementSystem(Query moving) : ITickSystem
 {
-    public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandBuffer commands)
+    public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx,
+        CommandWriter commands, DeferredEntityResolver resolver)
     {
         foreach (var chunk in access.Query(moving))
         {

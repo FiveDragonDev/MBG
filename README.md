@@ -1,11 +1,39 @@
-# README
+# MBG
+
+C# libraries for fixed-point mathematics, 2D geometry, and a single-threaded
+archetype ECS with fixed-step simulation and frame systems.
+
+## Build and run
+
+All projects target `net11.0`. Install a .NET SDK that supports this target
+(including preview support when using a preview SDK). Run from the repository root:
+
+```sh
+dotnet restore MBG.slnx
+dotnet build MBG.slnx -c Release --no-restore
+dotnet test MBG.slnx -c Release --no-build
+dotnet run --project examples/MBG.Demo -c Release
+```
+
+`MBG.Demo` is an empty console diagnostics entry point. `MBG.App` is an empty application
+entry point, and `MBG.Game` currently contains no gameplay implementation.
+
+Run the numeric benchmarks separately:
+
+```sh
+dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
+```
+
+## Documentation
 
 | Page | Scope |
 | --- | --- |
-| [Documentation index](docs/README.md) | Entery points to docs |
+| [Documentation index](docs/README.md) | Entry points to docs |
 | [Projects and dependencies](docs/architecture/README.md) | assembly references, external packages, engine call chain |
 | [Core](docs/core/README.md) | Type selection, units, representation rules |
 | [Geometry](docs/core/geometry/README.md) | Primitive factories, intersections, tolerances, algorithms, edge cases |
 | [Timing and scheduling](docs/engine/README.md) | Clock state, update order, scheduler |
+| [ECS world](docs/engine/ecs.md) | Components, queries, storage, deferred commands |
+| [System integration](docs/engine/ecs-systems.md) | Tick/frame contracts, playback, runnable example |
 
 Projects target platform: `net11.0`. Solution: `MBG.slnx`.

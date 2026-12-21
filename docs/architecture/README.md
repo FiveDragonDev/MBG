@@ -4,7 +4,7 @@
 
 ## Project references
 
-An arrow denotes a `ProjectReference`:
+An arrow points from a project to a project it references directly:
 
 ```mermaid
 flowchart TB
@@ -20,9 +20,11 @@ flowchart TB
     App["MBG.App"]
     Demo["MBG.Demo"]
 
-    Core --> CoreTests & Engine & CoreBenchmarks
-    Engine --> EngineTests & Game
-    Game --> App & Demo
+    CoreTests & CoreBenchmarks --> Core
+    Engine --> Core
+    EngineTests --> Engine
+    Game --> Core & Engine
+    App & Demo --> Core & Engine & Game
 ```
 
 All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG.Core` and `MBG.Engine` have no external package dependencies.
@@ -42,22 +44,29 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 | [Engine/Timing](../../src/MBG.Engine/Timing) | Time sources, accumulator, tick contexts |
 | [Engine/Runtime](../../src/MBG.Engine/Runtime) | Host and execution settings |
 | [Engine/Scheduling](../../src/MBG.Engine/Scheduling) | Scheduler and system interfaces |
+| [Engine/Ecs](../../src/MBG.Engine/Ecs) | World, entity lifetimes, archetype storage, queries and commands |
 
-`MBG.Game` has no implementation; the `MBG.App` and `MBG.Demo` entry points are empty.
+`MBG.Game` has no implementation; `MBG.App` has an empty entry point.
+`MBG.Demo` contains console diagnostics for timing and ECS behavior.
 
 ## Execution chain
 
 ```text
 SimulationHost.Update()
-+-- if (!IsSimulationPaused)
-|   +-- SimulationClock.AdvanceClamped(MaxTicksPerFrame)
-|   |   +-- ITimeSource.Elapsed
-|   |       +-- Calculate delta → Accumulator → Tick queue
-|   +-- while (TryStep(out ctx))
-|       +-- IScheduler.RunTick(ctx)
-+-- IScheduler.RunFrame(clock)
++-- SimulationClock.AdvanceClamped(MaxTicksPerFrame)
+|   +-- ITimeSource.Elapsed
+|       +-- Calculate delta → Accumulator → Tick queue
++-- while (TryStep(out ctx))
+|   +-- IScheduler.RunTick(World, ctx)
+|       +-- SequentialScheduler: tick systems in registration order
+|       +-- Playback per-registration command buffers in order
++-- SimulationClock.GetSnapshot()
++-- IScheduler.RunFrame(World, snapshot)
 ```
 
-The host owns `SimulationClock` and exposes it as `IClock`. `IClock` exposes only `Current`. The constructor accepts the time source, settings, and scheduler; the scheduler implementation defines system order.
+The host owns `SimulationClock` and exposes it as `IClock`, with `Current` and
+`GetSnapshot()`. It accepts an existing `World` or creates one, exposed as
+`host.World`. The scheduler owns system-phase restrictions, command cleanup and
+the playback barrier. See [source layout](../engine/structure.md) for ECS boundaries.
 
 Details: [clock state](../engine/README.md), [system contracts](../engine/systems.md).

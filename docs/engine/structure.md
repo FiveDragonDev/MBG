@@ -1,8 +1,12 @@
 # MBG.Engine source layout
 
-The engine is organized by responsibility. Public namespaces are kept stable;
-subdirectories such as `Access`, `Iteration` and `Deferred` group implementation
-files without adding namespace segments to existing public types.
+[Engine](README.md) | [Documentation index](../README.md)
+
+The engine is organized by responsibility. Public namespaces follow the source
+groups: access views use `MBG.Engine.Ecs.Access`, entity types use
+`MBG.Engine.Ecs.Entities`, deferred types use `MBG.Engine.Ecs.Commands.Deferred`,
+and query views/enumerables use `MBG.Engine.Ecs.Queries.Chunks` and
+`MBG.Engine.Ecs.Queries.Iteration`.
 
 ```text
 src/MBG.Engine/
@@ -50,5 +54,5 @@ src/MBG.Engine/
   and invalidation operations. The scheduler cannot manipulate the dictionary.
 
 Mutable storage operations remain internal to protect entity locations and chunk
-invariants. Public API signatures and namespaces, including
-`MBG.Engine.Entities`, remain compatible with existing consumers.
+invariants. See [system contracts](ecs-systems.md) for the current public callback
+signatures and [ECS world](ecs.md) for access and query APIs.

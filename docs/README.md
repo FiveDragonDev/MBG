@@ -19,7 +19,13 @@
 ## Geometry and execution
 
 - [Geometry queries](core/geometry/README.md) — primitive factories, intersections, tolerances, algorithms, edge cases.
-- [Clock and simulation loop](engine/README.md) — clock state, update order, tick limit, pause, timing error.
+- [Clock and simulation loop](engine/README.md) — clock state, snapshots, update order, tick limit, timing error.
 - [Systems and scheduler](engine/systems.md) — call contracts, implementation example, state interpolation.
+- [ECS system integration](engine/ecs-systems.md) — command writers, deferred results, playback barriers, complete example.
+- [ECS world](engine/ecs.md) — components, archetypes, queries, access views and structural commands.
+- [Entity lifetimes](engine/entities.md) — handles, generations, reuse and iteration.
+- [Engine source layout](engine/structure.md) — implementation responsibilities and dependency boundaries.
+
+Build, test, demo and benchmark commands are in the [repository README](../README.md#build-and-run).
 
 Pages document the current implementation: data format → operation semantics → examples and usage → limitations. Source links accompany the relevant contracts.
