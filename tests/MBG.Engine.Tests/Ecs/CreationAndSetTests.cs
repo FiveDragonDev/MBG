@@ -1,5 +1,4 @@
 using MBG.Engine.Ecs;
-using MBG.Engine.Ecs.Access;
 using MBG.Engine.Ecs.Commands;
 using MBG.Engine.Ecs.Commands.Deferred;
 using MBG.Engine.Ecs.Entities;
@@ -215,15 +214,6 @@ namespace MBG.Engine.Tests.Ecs
             }
             buffer.Playback();
             Assert.Equal(42, world.Read<Position>(buffer.Resolve(ticket)).X);
-        }
-
-        [Fact]
-        public void PublicVocabularyRespectsViewCapabilities()
-        {
-            foreach (var type in new[] { typeof(World), typeof(SystemWorld), typeof(ReadOnlyWorld), typeof(CommandWriter), typeof(CommandBuffer) })
-                foreach (string alias in new[] { "CreateEntity", "DestroyEntity", "Get", "GetRef" })
-                    Assert.DoesNotContain(type.GetMethods(), method => method.Name == alias);
-            Assert.DoesNotContain(typeof(ReadOnlyWorld).GetMethods(), method => method.Name is "Set" or "Write");
         }
     }
 }

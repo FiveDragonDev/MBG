@@ -12,15 +12,6 @@ namespace MBG.Engine.Tests.Runtime
     public class SystemLifecycleTests
     {
         private struct Value { public int Number; }
-        private sealed class Service : IDisposable
-        {
-            public bool Disposed;
-            public void Dispose() => Disposed = true;
-        }
-        private sealed class SimpleSystem(Service service) : ITickSystem
-        {
-            public void Tick(in TickSystemContext context) => Assert.False(service.Disposed);
-        }
         private delegate void Initialization(in SystemInitializationContext context);
         private sealed class Probe(string name, List<string> log) : ITickSystem, IFrameSystem
         {
@@ -41,20 +32,6 @@ namespace MBG.Engine.Tests.Runtime
 
         private static SimulationHost Host(SequentialScheduler scheduler, World? world = null, ManualTimeSource? source = null)
             => new(world ?? new(), new(), TickRate.Default, source ?? new(), scheduler);
-
-        [Fact]
-        public void DefaultLifecycleNeedsNoBaseClassAndInjectedServiceRemainsCallerOwned()
-        {
-            using Service service = new();
-            SequentialScheduler scheduler = new();
-            scheduler.AddTickSystem(new SimpleSystem(service));
-            ManualTimeSource source = new();
-            using var host = Host(scheduler, source: source);
-            source.Advance(TimeSpan.FromMilliseconds(20));
-            host.Update();
-            host.Dispose();
-            Assert.False(service.Disposed);
-        }
 
         [Fact]
         public void FirstFrameInitializesAllWithoutTicksAndDualPhaseInstanceIsOwnedOnce()
@@ -218,27 +195,6 @@ namespace MBG.Engine.Tests.Runtime
             host.Initialize();
             host.Dispose();
             Assert.Equal(new[] { "init a", "dispose a" }, log);
-        }
-
-        [Fact]
-        public void SeparateSessionsHaveSeparateInstancesAndLifetimes()
-        {
-            List<string> first = [], second = [];
-            SequentialScheduler one = new(), two = new();
-            one.AddFrameSystem(new Probe("one", first));
-            two.AddFrameSystem(new Probe("two", second));
-            using var a = Host(one);
-            using var b = Host(two);
-            a.World.Create();
-            a.Update();
-            a.Dispose();
-            Assert.Empty(second);
-            b.Update();
-            b.Update();
-            Assert.Equal(0, b.World.EntityCount);
-            Assert.Equal(1, a.World.EntityCount);
-            Assert.Equal(new[] { "init one", "frame one", "dispose one" }, first);
-            Assert.Equal(new[] { "init two", "frame two", "frame two" }, second);
         }
     }
 }

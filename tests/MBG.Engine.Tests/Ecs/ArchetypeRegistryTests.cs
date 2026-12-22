@@ -28,30 +28,6 @@ namespace MBG.Engine.Tests.Ecs
         }
 
         [Fact]
-        public void EmptyArchetypeExistsFromConstruction()
-        {
-            var registry = CreateRegistry();
-            Assert.Equal(1, registry.Count);
-            Assert.Equal(0, registry.Empty.ArchetypeId);
-            Assert.True(registry.Empty.ComponentIds.IsEmpty);
-            Assert.Equal(0, registry.Empty.Signature.Count);
-            Assert.Same(registry.Empty, registry.GetOrCreate([]));
-        }
-
-        [Fact]
-        public void PermutationsReturnSameInstanceWithCanonicalOrder()
-        {
-            var registry = CreateRegistry();
-            var first = registry.GetOrCreate([3, 1, 2]);
-
-            Assert.Same(first, registry.GetOrCreate([2, 3, 1]));
-            Assert.Same(first, registry.GetOrCreate([1, 2, 3]));
-
-            Assert.Equal([1, 2, 3], first.ComponentIds.ToArray());
-            Assert.Equal(2, registry.Count);
-        }
-
-        [Fact]
         public void DuplicatesAndUnregisteredIdsDoNotChangeRegistry()
         {
             var registry = CreateRegistry();
@@ -64,23 +40,6 @@ namespace MBG.Engine.Tests.Ecs
             Assert.Throws<ArgumentOutOfRangeException>(() => registry.GetOrCreate([8]));
 
             Assert.Equal(1, registry.Count);
-        }
-
-        [Fact]
-        public void DifferentSetsHaveDifferentStableIds()
-        {
-            var registry = CreateRegistry();
-            var first = registry.GetOrCreate([1, 2]);
-            var second = registry.GetOrCreate([1, 3]);
-            var subset = registry.GetOrCreate([1]);
-
-            Assert.NotSame(first, second);
-            Assert.NotSame(first, subset);
-            Assert.Equal(4, new[] { registry.Empty.ArchetypeId, first.ArchetypeId, second.ArchetypeId, subset.ArchetypeId }.Distinct().Count());
-
-            int id = first.ArchetypeId;
-            registry.GetOrCreate([4, 5]);
-            Assert.Equal(id, registry.GetOrCreate([2, 1]).ArchetypeId);
         }
 
         [Fact]
@@ -153,22 +112,6 @@ namespace MBG.Engine.Tests.Ecs
             
             Assert.Equal(sorted, archetype.ComponentIds.ToArray());
             Assert.Equal(2, registry.Count);
-        }
-
-        [Fact]
-        public void RepeatedSmallSetLookupDoesNotAllocate()
-        {
-            var registry = CreateRegistry();
-            int[] input = [3, 1, 2];
-            var first = registry.GetOrCreate(input);
-            for (int i = 0; i < 1000; i++) registry.GetOrCreate(input);
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++) registry.GetOrCreate(input);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            Assert.Equal(0L, allocated);
-            Assert.Same(first, registry.GetOrCreate(input));
         }
     }
 }

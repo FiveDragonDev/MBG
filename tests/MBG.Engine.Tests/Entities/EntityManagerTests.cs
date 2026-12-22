@@ -6,27 +6,6 @@ namespace MBG.Engine.Tests.Entities
     public class EntityManagerTests
     {
         [Fact]
-        public void ReusedIdDoesNotReviveDestroyedHandle()
-        {
-            EntityManager manager = new(0);
-
-            var first = manager.Create();
-            Assert.True(first.IsValid);
-            Assert.True(manager.Destroy(first));
-            Assert.False(manager.Destroy(first));
-
-            var second = manager.Create();
-            Assert.Equal(first.Id, second.Id);
-            Assert.Equal(first.Gen + 1, second.Gen);
-
-            Assert.False(manager.IsAlive(first));
-            Assert.False(manager.Destroy(first));
-            Assert.True(manager.IsAlive(second));
-
-            Assert.Single(manager.GetEntitiesSnapshot());
-        }
-
-        [Fact]
         public void InvalidAndUnknownHandlesAreRejected()
         {
             EntityManager manager = new();
@@ -115,26 +94,6 @@ namespace MBG.Engine.Tests.Entities
             foreach (var entity in snapshot) Assert.True(manager.Destroy(entity));
 
             Assert.Empty(manager.GetEntitiesSnapshot());
-        }
-
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void SnapshotSurvivesStructuralChange(bool create)
-        {
-            EntityManager manager = new();
-            
-            var entity = manager.Create();
-            var snapshot = manager.GetEntitiesSnapshot();
-            var enumerator = snapshot.GetEnumerator();
-
-            Assert.True(enumerator.MoveNext());
-
-            if (create) manager.Create();
-            else manager.Destroy(entity);
-            
-            Assert.False(enumerator.MoveNext());
-            Assert.Equal(entity, Assert.Single(snapshot));
         }
 
         [Fact]

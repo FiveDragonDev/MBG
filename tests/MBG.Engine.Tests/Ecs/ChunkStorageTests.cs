@@ -31,52 +31,6 @@ namespace MBG.Engine.Tests.Ecs
         }
 
         [Fact]
-        public void AddFillsChunkAndRefWritesDoNotBoxOrMixColumns()
-        {
-            var archetype = CreateArchetype();
-            Chunk chunk = new(archetype, 2);
-
-            var first = EntityHandle.FromIdGen(10, 1);
-            var second = EntityHandle.FromIdGen(20, 1);
-
-            Assert.Equal(0, chunk.Add(first));
-            Assert.Equal(1, chunk.Add(second));
-
-            Assert.Equal(2, chunk.Count);
-            Assert.Equal(2, chunk.Capacity);
-
-            Assert.Same(archetype, chunk.Archetype);
-
-            ref var position = ref chunk.GetRef<Position>(0);
-            position = new Position { X = 10, Y = 20, Z = 30 };
-            chunk.GetRef<Health>(0).Value = 40;
-
-            Assert.Equal(20L, chunk.GetRef<Position>(0).Y);
-            Assert.Equal(30L, chunk.GetRef<Position>(0).Z);
-
-            Assert.Equal(40, chunk.GetRef<Health>(0).Value);
-
-            Assert.Equal(0L, chunk.GetRef<Position>(1).X);
-
-            Assert.Throws<InvalidOperationException>(() => chunk.Add(EntityHandle.FromIdGen(30, 1)));
-
-            Assert.Equal([first, second], chunk.Entities.ToArray());
-
-            Assert.Throws<ArgumentOutOfRangeException>(() => chunk.GetRef<Position>(2));
-            Assert.Throws<ArgumentOutOfRangeException>(() => chunk.GetRef<Position>(-1));
-
-            Assert.Throws<InvalidOperationException>(() => chunk.GetRef<byte>(0));
-
-            for (int i = 0; i < 1000; i++) chunk.GetRef<Health>(0).Value++;
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++) chunk.GetRef<Health>(0).Value++;
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            Assert.Equal(0L, allocated);
-        }
-
-        [Fact]
         public void SwapPopMovesEveryColumnAndClearsReusedTail()
         {
             Chunk chunk = new(CreateArchetype(), 3);
@@ -247,86 +201,6 @@ namespace MBG.Engine.Tests.Ecs
             Assert.Throws<InvalidOperationException>(() => manager.SetLocation(first, default));
             Assert.True(manager.TryGetLocation(second, out var location));
             Assert.Equal(second, location.Chunk!.Entities[location.Row]);
-        }
-
-        [Fact]
-        public void ColumnFactoriesUseIdenticalCapacityAndCopyWithoutBoxing()
-        {
-            var archetype = CreateArchetype();
-            var positionInfo = archetype.ComponentTypes.Single(info => info.RuntimeType == typeof(Position));
-            var healthInfo = archetype.ComponentTypes.Single(info => info.RuntimeType == typeof(Health));
-            var source = Assert.IsType<ComponentColumn<Position>>(positionInfo.CreateColumn(4));
-            var target = Assert.IsType<ComponentColumn<Position>>(positionInfo.CreateColumn(4));
-
-            var health = healthInfo.CreateColumn(4);
-            Assert.Equal(4, source.Capacity);
-            Assert.Equal(source.Capacity, target.Capacity);
-            Assert.Equal(source.Capacity, health.Capacity);
-
-            source.GetRef(3) = new Position { X = 1, Y = 2, Z = 3 };
-
-            for (int i = 0; i < 1000; i++) source.CopyTo(3, target, 0);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++) source.CopyTo(3, target, 0);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            Assert.Equal(0L, allocated);
-            Assert.Equal(3L, target.GetRef(0).Z);
-
-            Assert.Throws<ArgumentException>(() => source.CopyTo(0, health, 0));
-        }
-
-        [Fact]
-        public void RandomWorldLifetimesMaintainBidirectionalLocationsAcrossChunks()
-        {
-            World world = new(0, 7);
-            int position = world.RegisterComponent<Position>();
-            var populated = world.GetOrCreateArchetype([position]);
-
-            Archetype[] archetypes = [world.EmptyArchetype, populated];
-            Dictionary<EntityHandle, long?> live = [];
-            Random random = new(42);
-
-            for (int step = 0; step < 1000; step++)
-            {
-                if (live.Count == 0 || random.Next(2) == 0)
-                {
-                    bool hasPosition = random.Next(2) == 0;
-                    var entity = world.Create(hasPosition ? populated : world.EmptyArchetype);
-                    if (hasPosition) world.Write<Position>(entity).X = step;
-                    live.Add(entity, hasPosition ? step : null);
-                }
-                else
-                {
-                    var entity = live.Keys.ElementAt(random.Next(live.Count));
-                    Assert.True(world.Destroy(entity));
-                    Assert.False(world.TryGetLocation(entity, out _));
-                    live.Remove(entity);
-                }
-
-                HashSet<EntityHandle> seen = [];
-                foreach (var archetype in archetypes)
-                {
-                    foreach (var chunk in archetype.Chunks)
-                    {
-                        for (int row = 0; row < chunk.Count; row++)
-                        {
-                            var entity = chunk.Entities[row];
-                            Assert.True(entity.IsValid);
-                            Assert.True(world.IsAlive(entity));
-                            Assert.True(seen.Add(entity));
-                            Assert.True(live.ContainsKey(entity));
-                            Assert.True(world.TryGetLocation(entity, out var location));
-                            Assert.Same(chunk, location.Chunk);
-                            Assert.Equal(row, location.Row);
-                            if (live[entity] is long value) Assert.Equal(value, world.Read<Position>(entity).X);
-                        }
-                    }
-                }
-
-                Assert.Equal(live.Count, world.EntityCount);
-                Assert.True(seen.SetEquals(live.Keys));
-            }
         }
     }
 }

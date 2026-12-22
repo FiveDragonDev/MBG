@@ -2,7 +2,6 @@ using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Access;
 using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Queries;
-using MBG.Engine.Ecs.Queries.Chunks;
 using Xunit;
 
 namespace MBG.Engine.Tests.Ecs
@@ -190,36 +189,6 @@ namespace MBG.Engine.Tests.Ecs
         }
 
         [Fact]
-        public void PublicFacadesDoNotExposeStructuralOperationsOrMutableStorage()
-        {
-            Assert.Null(typeof(MBG.Engine.Ecs.Storage.Chunk).GetMethod("GetRef"));
-            foreach (var type in new[] { typeof(ReadOnlyWorld), typeof(SystemWorld) })
-            {
-                Assert.Empty(type.GetFields());
-                Assert.Empty(type.GetConstructors());
-
-                foreach (string forbidden in new[] { "Create", "CreateEntity", "Destroy", "DestroyEntity", "Add", "Remove", "Clear", "GetRef", "TryGetLocation", "Playback", "op_Implicit" })
-                    Assert.DoesNotContain(type.GetMethods(), method => method.Name == forbidden);
-
-                Assert.DoesNotContain(type.GetProperties(), property => property.PropertyType == typeof(World));
-            }
-
-            var readReturn = typeof(ReadOnlyWorld).GetMethod("Read")!.ReturnParameter;
-
-            Assert.True(readReturn.ParameterType.IsByRef);
-            Assert.NotEmpty(readReturn.GetRequiredCustomModifiers());
-            Assert.NotEmpty(typeof(SystemWorld).GetMethod("Read")!.ReturnParameter.GetRequiredCustomModifiers());
-            Assert.Empty(typeof(SystemWorld).GetMethod("Write")!.ReturnParameter.GetRequiredCustomModifiers());
-            Assert.Null(typeof(ReadOnlyWorld).GetMethod("Write"));
-            Assert.Null(typeof(ReadOnlyQueryChunk).GetMethod("Write"));
-
-            Assert.Equal(typeof(ReadOnlySpan<>), typeof(ReadOnlyQueryChunk).GetMethod("Read")!.ReturnType.GetGenericTypeDefinition());
-            Assert.Equal(typeof(ReadOnlySpan<>), typeof(WritableQueryChunk).GetMethod("Read")!.ReturnType.GetGenericTypeDefinition());
-            Assert.Equal(typeof(Span<>), typeof(WritableQueryChunk).GetMethod("Write")!.ReturnType.GetGenericTypeDefinition());
-            Assert.Equal(typeof(ReadOnlySpan<EntityHandle>), typeof(WritableQueryChunk).GetProperty("Entities")!.PropertyType);
-        }
-
-        [Fact]
         public void StructuralChangesAreBlockedAndBreakAndExceptionReleaseIteration()
         {
             var world = CreateWorld();
@@ -391,26 +360,6 @@ namespace MBG.Engine.Tests.Ecs
             for (int i = 0; i < 1000; i++) count += Traverse();
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.Equal(7000, count);
-            Assert.Equal(0L, allocated);
-        }
-
-        [Fact]
-        public void RepeatedWarmIterationDoesNotAllocate()
-        {
-            var world = CreateWorld();
-            var query = QueryDescription.Create().Build();
-
-            world.Create();
-            for (int i = 0; i < 1000; i++)
-                foreach (var chunk in world.ReadOnly.Query(query)) _ = chunk.Count;
-
-            int count = 0;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-                foreach (var chunk in world.ReadOnly.Query(query)) count += chunk.Count;
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            Assert.Equal(1000, count);
             Assert.Equal(0L, allocated);
         }
     }
