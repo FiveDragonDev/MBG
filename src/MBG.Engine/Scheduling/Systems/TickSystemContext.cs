@@ -11,11 +11,11 @@ namespace MBG.Engine.Scheduling.Systems
     public readonly struct TickSystemContext
     {
         public SystemWorld World { get; }
-        public TickContext Time { get; }
+        public TickTime Time { get; }
         public CommandWriter Commands { get; }
         public DeferredEntityResolver CreatedEntities { get; }
 
-        public TickSystemContext(SystemWorld world, in TickContext time,
+        public TickSystemContext(SystemWorld world, in TickTime time,
             CommandWriter commands, DeferredEntityResolver createdEntities)
         {
             World = world;

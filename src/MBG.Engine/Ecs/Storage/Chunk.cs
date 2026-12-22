@@ -13,6 +13,9 @@ namespace MBG.Engine.Ecs.Storage
 
         public Archetype Archetype { get; }
 
+        internal int StorageIndex { get; set; } = -1;
+        internal int AvailableIndex { get; set; } = -1;
+
         private readonly Dictionary<Type, ComponentColumn> _byType = [];
         private readonly EntityHandle[] _entities;
         private readonly ComponentColumn[] _columns;
@@ -54,6 +57,7 @@ namespace MBG.Engine.Ecs.Storage
 
             int row = Count++;
             _entities[row] = entity;
+            if (Count == Capacity) Archetype.MarkFull(this);
 
             return row;
         }
@@ -80,6 +84,7 @@ namespace MBG.Engine.Ecs.Storage
             
             _entities[last] = default;
             Count = last;
+            if (last == Capacity - 1) Archetype.MarkAvailable(this);
             
             return moved;
         }

@@ -21,10 +21,10 @@ The engine separates fixed-step state updates from frame updates. One `Simulatio
 | `ITimeSource` | Exposes accumulated real time through `Elapsed` |
 | `SimulationClock` | Converts time-source deltas into queued ticks |
 | `TickRate` | Defines tick frequency and fixed step |
-| `TickContext` | Describes current simulation time |
-| `ClockSnapshot` | Immutable clock value passed to frame systems |
-| `TickSystemContext` | SystemWorld, TickContext time, command writer and deferred creation resolver |
-| `FrameSystemContext` | ReadOnlyWorld and ClockSnapshot time |
+| `TickTime` | Tick number, fixed DeltaTime and simulation Elapsed |
+| `FrameTime` | Real FrameDeltaTime, InterpolationAlpha and current SimulationTime |
+| `TickSystemContext` | SystemWorld, TickTime time, command writer and deferred creation resolver |
+| `FrameSystemContext` | ReadOnlyWorld and FrameTime time |
 | `SimulationPolicy` | Stores execution settings |
 | `SimulationHost` | Owns system lifecycle, advances the clock and invokes the scheduler |
 | `IScheduler` | Controls system phases, calls and structural playback |
@@ -44,12 +44,31 @@ first-registration order for [initialization and disposal](systems.md#session-ow
 
 `TickRate.Default` specifies 50 ticks per second. Use `new TickRate(frequency)` with a positive integer for other rates; `default(TickRate)` is not a valid operational rate.
 
-| TickContext field | Meaning |
+| TickTime field | Meaning |
 | --- | --- |
 | `Tick` | Completed tick count; the first completed tick is 1 |
 | `DeltaTime` | Fixed step in seconds, `Fixed64` |
 | `Elapsed` | `Tick * DeltaTime`, completed simulation time |
-| `Alpha` | Accumulator remainder as a step fraction, clamped to [0, 1] |
+
+`FrameTime` contains `FrameDeltaTime` (real accepted seconds, `Fixed64`),
+`InterpolationAlpha` (fractional remainder / fixed step, `Fixed64`) and
+`SimulationTime` (the current `TickTime`). Alpha belongs only to presentation.
+`FrameDeltaTime` is independent of the number of executed ticks and is not limited
+by `MaxTicksPerFrame`. It uses the same single source sample and high-water delta
+as clock accumulation. Backward readings yield zero until the old mark is exceeded.
+Extremely large real deltas beyond Q32.32 saturate at `Fixed64.MaxValue` for
+presentation; clock accumulation still uses the full wide delta and remainder.
+
+The first Update measures from host construction (successful Build for a builder),
+not from zero on the source. Explicit Initialize does not sample or rebase time.
+Automatic initialization runs before sampling, so its duration is included.
+Before any advancement, frame delta and alpha are zero and simulation tick is zero.
+After a Tick, playback or Frame exception, the accepted sample and frame delta
+remain committed. The next Update measures only new time, even if the previous
+frame callback never ran; pending ticks still share its budget. Errors before
+successful clock advancement (guards, invalid budget, source failure) leave the
+clock sample unchanged. Initialization failure permanently fails the session and
+releases systems as described in the lifecycle guide.
 
 `TickRate.DeltaTimeAsDouble` contains `1.0 / TicksPerSecond`. Fixed-point `DeltaTime` is quantized and can differ.
 
@@ -60,11 +79,12 @@ the final result fits Q32.32. An unrepresentable result throws `OverflowExceptio
 with an elapsed-time diagnostic. `TryStep` checks the next context before committing
 the step; a range error leaves the tick counter and pending queue unchanged.
 
-For visual interpolation, the application stores previous and current states and uses `clock.Current.Alpha` as the blend factor. The host does not store states automatically.
+For visual interpolation, the application stores previous and current states and uses `context.Time.InterpolationAlpha` in Frame as the blend factor. The host does not store states automatically.
 
 ## Time sources
 
 - `StopwatchTimeSource` provides real-time measurement. Call `Start()` after construction; the constructor does not start the stopwatch.
+- The builder's default source is an already-started stopwatch. Explicitly supplied sources are never started, stopped or reset by builder/host.
 - `ManualTimeSource` supports setting `Elapsed` or calling `Advance(TimeSpan)` for controlled-time scenarios.
 
 The clock captures the initial `Elapsed` at construction and maintains a **high-water
@@ -85,7 +105,7 @@ steps can still run while the source is below the mark.
 failed update. Existing steps consume the budget first; lowering the limit also
 drops existing steps above the new limit. Excess whole ticks are discarded,
 while the fractional remainder is preserved. Their time is excluded from
-`TickContext.Elapsed`. Supply a strictly positive limit: the property setter does
+`TickTime.Elapsed`. Supply a strictly positive limit: the property setter does
 not validate it, but `AdvanceClamped` throws `ArgumentOutOfRangeException` for zero
 or negative values before advancing time.
 
@@ -123,12 +143,14 @@ When using `SimulationClock` directly, call `Advance` or `AdvanceClamped`, then 
 | `_pendingTicks` | Allocated but unexecuted steps | In `Advance`, limit clamping, and `TryStep` |
 | `_tick` | Completed step count | Only on successful `TryStep` |
 
-`Advance()` and `AdvanceClamped()` return the number of **newly** allocated steps, not total queue length. `TryStep()` neither reads time nor changes the accumulator remainder. All ticks consumed after one advancement therefore share `Alpha` but have distinct `Tick` and `Elapsed` values. A successful `TryStep` consumes a step before systems execute, so `Tick` includes a step whose system subsequently throws.
+`Advance()` and `AdvanceClamped()` return the number of **newly** allocated steps, not total queue length. `TryStep()` neither reads time nor changes the accumulator remainder. Each tick has distinct `Tick` and `Elapsed` values. A successful `TryStep` consumes a step before systems execute, so `Tick` includes a step whose system subsequently throws.
 
-Each `Current` access constructs a new `TickContext` from `_tick`, the step, and the remainder. Reading `Current` does not advance the simulation.
+Each `Current` access constructs a new `TickTime` from `_tick` and the step. Reading `Current` does not advance the simulation.
 
-`IClock.GetSnapshot()` captures that context in a `ClockSnapshot`. Unlike the live
-clock, a captured snapshot does not change as later ticks complete.
+`IClock.GetSnapshot()` returns `FrameTime`, combining the latest accepted real delta,
+remainder and current simulation time without reading the source. Unlike the live
+clock, a captured value does not change as later ticks complete. The old
+`TickContext` and `ClockSnapshot` types have been replaced, not retained as aliases.
 
 ### TimeSpan conversion scale
 

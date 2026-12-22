@@ -2,8 +2,8 @@
 {
     public interface IClock
     {
-        TickContext Current { get; }
+        TickTime Current { get; }
 
-        public ClockSnapshot GetSnapshot();
+        FrameTime GetSnapshot();
     }
 }

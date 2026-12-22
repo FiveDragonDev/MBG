@@ -30,11 +30,11 @@ src/MBG.Engine/
       CommandWriter.cs         Recording-only view
       Recording/               Command records and typed command dispatch
       Deferred/                Deferred handles, resolver and creation results
-  Runtime/                     Simulation host and execution settings
+  Runtime/                     Simulation host, session builder and execution settings
   Scheduling/                  Scheduler, system contracts and readonly contexts
   Timing/
     Sources/                   Real-time and manual time sources
-    Ticks/                     Fixed-step clock and tick values
+    Ticks/                     Fixed-step clock, TickTime and FrameTime values
 ```
 
 ## Dependency boundaries

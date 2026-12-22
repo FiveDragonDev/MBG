@@ -7,7 +7,7 @@ namespace MBG.Engine.Timing.Ticks
     public sealed class SimulationClock : IClock
     {
         public TickRate Rate => _rate;
-        public TickContext Current => new(_tick, _rate.DeltaTime, Alpha);
+        public TickTime Current => new(_tick, _rate.DeltaTime);
 
         private Fixed64 Alpha
         {
@@ -25,6 +25,7 @@ namespace MBG.Engine.Timing.Ticks
 
         private TimeSpan _lastReal;
         private Fixed64 _accumulator;
+        private Fixed64 _frameDeltaTime;
         private ulong _pendingTicks;
         private ulong _tick;
 
@@ -39,11 +40,11 @@ namespace MBG.Engine.Timing.Ticks
             _lastReal = source.Elapsed;
         }
 
-        public ClockSnapshot GetSnapshot() => new(Current);
+        public FrameTime GetSnapshot() => new(_frameDeltaTime, Alpha, Current);
 
         public int Advance() => AdvanceCore(null);
 
-        public bool TryStep(out TickContext context)
+        public bool TryStep(out TickTime context)
         {
             if (_pendingTicks == 0)
             {
@@ -52,7 +53,7 @@ namespace MBG.Engine.Timing.Ticks
             }
 
             ulong next = checked(_tick + 1);
-            context = new(next, _rate.DeltaTime, Alpha);
+            context = new(next, _rate.DeltaTime);
             _pendingTicks--;
             _tick = next;
             return true;
@@ -70,7 +71,8 @@ namespace MBG.Engine.Timing.Ticks
             var now = _source.Elapsed;
 
             Int128 delta = now > _lastReal ? (Int128)now.Ticks - _lastReal.Ticks : 0;
-            Int128 raw = delta * Fixed64.OneRaw / TimeSpan.TicksPerSecond + _accumulator.Raw;
+            Int128 deltaRaw = delta * Fixed64.OneRaw / TimeSpan.TicksPerSecond;
+            Int128 raw = deltaRaw + _accumulator.Raw;
             Int128 wanted = raw / _rate.DeltaTime.Raw;
             long remainder = (long)(raw % _rate.DeltaTime.Raw);
 
@@ -87,6 +89,7 @@ namespace MBG.Engine.Timing.Ticks
             pending = checked(pending + (ulong)count);
 
             if (now > _lastReal) _lastReal = now;
+            _frameDeltaTime = Fixed64.FromRaw((long)Int128.Min(deltaRaw, long.MaxValue));
             _accumulator = Fixed64.FromRaw(remainder);
             _pendingTicks = pending;
             return count;

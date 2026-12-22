@@ -4,5 +4,9 @@ namespace MBG.Engine.Scheduling.Systems
     public interface IGameSystem : IDisposable
     {
         void Initialize(in SystemInitializationContext context) { }
+
+#pragma warning disable CA1816 // Dispose methods should call SuppressFinalize
+        void IDisposable.Dispose() { }
+#pragma warning restore CA1816 // Dispose methods should call SuppressFinalize
     }
 }

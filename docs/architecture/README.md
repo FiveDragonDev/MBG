@@ -66,7 +66,9 @@ SimulationHost.Update()
 ```
 
 The host owns `SimulationClock` and exposes it as `IClock`, with `Current` and
-`GetSnapshot()`. It accepts an existing `World` or creates one, exposed as
+`GetSnapshot()` returning `TickTime` and `FrameTime` respectively. The builder
+assembles a sequential session with a running default source, or accepts an explicit
+source unchanged. It accepts an existing `World` or creates one, exposed as
 `host.World`. The scheduler owns system-phase restrictions, command cleanup and
 the playback barrier. See [source layout](../engine/structure.md) for ECS boundaries.
 

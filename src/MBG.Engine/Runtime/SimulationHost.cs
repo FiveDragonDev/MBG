@@ -10,6 +10,8 @@ namespace MBG.Engine.Runtime
     /// Dispose never clears the world or disposes injected services. Single-threaded.</summary>
     public sealed class SimulationHost : IDisposable
     {
+        public static SimulationHostBuilder CreateBuilder() => new();
+
         public World World { get; }
 
         public IClock Clock => _clock;
@@ -134,7 +136,10 @@ namespace MBG.Engine.Runtime
             if (_state == State.Failed) throw new InvalidOperationException("System initialization failed; this session cannot run.");
         }
 
-        /// <summary>Advances the simulation within the frame budget, then runs frame systems.</summary>
+        /// <summary>Advances the simulation within the frame budget, then runs frame systems.
+        /// Samples time once after initialization; the first delta starts at construction.
+        /// Tick/playback/frame failures retain the accepted sample and consumed steps.
+        /// The next update measures only new time; pending steps share its budget.</summary>
         public void Update()
         {
             EnsureIdle();

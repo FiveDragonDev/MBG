@@ -242,7 +242,7 @@ namespace MBG.Engine.Tests.Runtime
             source.Advance(TimeSpan.FromMilliseconds(10));
             host.Update();
 
-            var before = host.Clock.Current;
+            var before = host.Clock.GetSnapshot();
             var iteration = world.ReadOnly.Query(query).GetEnumerator();
 
             source.Advance(TimeSpan.FromMilliseconds(30));
@@ -250,8 +250,7 @@ namespace MBG.Engine.Tests.Runtime
             {
                 Assert.Throws<InvalidOperationException>(host.Update);
 
-                Assert.Equal(before.Tick, host.Clock.Current.Tick);
-                Assert.Equal(before.Alpha, host.Clock.Current.Alpha);
+                Assert.Equal(before, host.Clock.GetSnapshot());
             }
             finally { iteration.Dispose(); }
 

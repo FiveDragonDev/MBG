@@ -7,6 +7,35 @@
 `AddFrameSystem`. Each list executes in registration order. An object implementing
 both interfaces must be registered in both lists to receive both callbacks.
 
+## Building a session
+
+```csharp
+using var game = SimulationHost.CreateBuilder()
+    .WithTickRate(50)
+    .AddSystem(new MovementSystem())
+    .AddSystem(new RenderSystem(renderer))
+    .Build();
+```
+
+The builder creates a World, a sequential scheduler, a default policy (five ticks
+per Update), and a running stopwatch source. Optional `WithWorld(world)`,
+`WithTimeSource(source)` and `WithPolicy(policy)` supply existing objects.
+The policy is retained by reference, allowing later budget changes. For tests use
+`ManualTimeSource`; supplied sources are used as-is without Start or Reset.
+
+`AddSystem` detects Tick and Frame interfaces automatically. Each phase runs in
+insertion order; lifecycle runs once per instance, even for dual-phase systems.
+Duplicate object identity and systems implementing neither phase are rejected.
+Build only assembles the host: call Initialize explicitly or let Update initialize.
+
+Ownership of registered systems transfers **only after successful Build**. A failed
+Build does not initialize or dispose any system: the caller still owns them and may
+correct configuration and retry, or dispose them. After success every builder method,
+including a second Build, throws `InvalidOperationException`. Disposing the host
+before Initialize still releases its systems. World, time source and external
+services are not disposed by the host. Existing low-level host constructors and
+explicit scheduler registration remain available for manual configuration.
+
 ## Contracts
 
 ```csharp
@@ -22,7 +51,8 @@ and Dispose have empty default interface implementations: no base class is neede
 ## Session ownership and lifecycle
 
 One `SimulationHost` session has one World and one set of system instances.
-Registering a system transfers its ownership to the session. Use different
+Direct scheduler registration transfers ownership to the session; builder registration
+transfers it only on successful Build. Use different
 instances and a different scheduler for each session; a scheduler cannot be attached
 to a second host. Its phase execution API is internal and takes no World argument.
 `IScheduler` exposes registration publicly; implementing execution policies is
@@ -75,8 +105,8 @@ passed by `in` without a separate heap allocation per callback.
 | Context | Properties |
 | --- | --- |
 | `SystemInitializationContext` | `World: SystemWorld`; `PrepareQuery(QueryDescription)` |
-| `TickSystemContext` | `World: SystemWorld`, `Time: TickContext`, `Commands: CommandWriter`, `CreatedEntities: DeferredEntityResolver` |
-| `FrameSystemContext` | `World: ReadOnlyWorld`, `Time: ClockSnapshot` |
+| `TickSystemContext` | `World: SystemWorld`, `Time: TickTime`, `Commands: CommandWriter`, `CreatedEntities: DeferredEntityResolver` |
+| `FrameSystemContext` | `World: ReadOnlyWorld`, `Time: FrameTime` |
 
 Tick systems modify component values through `context.World.Write<T>` or writable
 query chunks and read through `Read<T>`. They record structural
@@ -90,7 +120,7 @@ the host owns initialization guards and lifecycle state.
 
 ## Real-time integration
 
-Use `StopwatchTimeSource`, call `Start()`, and invoke `host.Update()` from the
+Use the builder's running default source, and invoke `host.Update()` from the
 application's frame loop. The application controls frame rate, inter-frame waits
 and loop termination. For controlled execution, use `ManualTimeSource`.
 
@@ -127,12 +157,12 @@ sealed class InterpolatedMovementSystem : ITickSystem, IFrameSystem
     public void Frame(in FrameSystemContext context)
     {
         RenderPosition = Vec2Fix32.Lerp(
-            _previous, _current, context.Time.Current.Alpha.ToFixed32());
+            _previous, _current, context.Time.InterpolationAlpha.ToFixed32());
     }
 }
 ```
 
-Register the same instance with both `AddTickSystem` and `AddFrameSystem`.
+Use builder `AddSystem(instance)`, or register the same instance manually with both `AddTickSystem` and `AddFrameSystem`.
 After multiple ticks in one frame, only the last state pair remains. A frame
 without ticks changes only the interpolation factor. Rendering lags simulation by
 up to one step; the render position is not written back to simulation state.

@@ -7,13 +7,18 @@ namespace MBG.Engine.Ecs.Commands.Deferred
     public readonly struct DeferredEntityResolver
     {
         private readonly DeferredEntityResults? _results;
+        private readonly ulong _epoch;
 
-        internal DeferredEntityResolver(DeferredEntityResults results) => _results = results;
+        internal DeferredEntityResolver(DeferredEntityResults results, ulong epoch)
+        {
+            _results = results;
+            _epoch = epoch;
+        }
 
         public bool TryResolve(DeferredEntity deferred, out EntityHandle entity)
         {
             entity = default;
-            return _results is not null && _results.TryResolve(deferred, out entity);
+            return _results is not null && _results.TryResolve(_epoch, deferred, out entity);
         }
     }
 }

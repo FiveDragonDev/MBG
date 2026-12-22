@@ -13,9 +13,12 @@ namespace MBG.Engine.Scheduling
         void AddFrameSystem(IFrameSystem system);
 
         internal IReadOnlyList<IGameSystem> Attach(World world);
+
         internal void CloseRegistration();
-        internal void RunTick(in TickContext ctx);
-        internal void RunFrame(in ClockSnapshot clock);
+        
+        internal void RunTick(in TickTime ctx);
+        internal void RunFrame(in FrameTime clock);
+        
         internal void Clear();
     }
 }

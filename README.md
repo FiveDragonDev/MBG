@@ -25,9 +25,13 @@ for explicit `Read<T>`/`Write<T>` access and `context.Commands` for deferred str
 changes. Frame receives only `ReadOnlyWorld`. See the system integration guide below.
 Both interfaces inherit `IGameSystem : IDisposable`, with optional default-empty
 Initialize/Dispose callbacks. One host owns one set of system instances and one World;
-use `using SimulationHost host = new(...)`. Initialize explicitly or let the first
+use `using var host = SimulationHost.CreateBuilder().WithTickRate(50).AddSystem(system).Build()`.
+The builder creates a World and a running time source by default; use `WithWorld`,
+`WithTimeSource` and `WithPolicy` to supply your own. Initialize explicitly or let the first
 Update do it. Disposal releases systems, not the World or injected external services.
 See [lifecycle and ownership](docs/engine/systems.md#session-ownership-and-lifecycle).
+Tick time exposes `Tick`, fixed `DeltaTime` and `Elapsed`. Frame time exposes real
+`FrameDeltaTime`, `InterpolationAlpha` and the current `SimulationTime`.
 Systems query chunks with `context.World.Query<Position, Velocity>()` or a reusable
 static `QueryDescription` built with `QueryDescription.Create().WithAll<T>().Build()`.
 Descriptions need neither a World nor prior component registration; each World owns

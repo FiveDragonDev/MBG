@@ -17,9 +17,9 @@ Contracts retain the existing Tick/Frame names:
 - `IFrameSystem.Frame(in FrameSystemContext context)`
 
 Both contexts are readonly structs with no separate heap allocation per invocation.
-Tick exposes `World: SystemWorld`, `Time: TickContext`, `Commands: CommandWriter`
+Tick exposes `World: SystemWorld`, `Time: TickTime`, `Commands: CommandWriter`
 and `CreatedEntities: DeferredEntityResolver`. Frame exposes `World: ReadOnlyWorld`
-and `Time: ClockSnapshot`. The existing time types are reused.
+and `Time: FrameTime`, with real frame delta, interpolation alpha and simulation time.
 
 SequentialScheduler invokes systems in registration order. Register systems before
 execution. For each fixed tick Scheduler invokes **all tick systems, then Playback**
@@ -88,12 +88,15 @@ EntityHandle entity = world.Create();
 world.Add(entity, new Position());
 world.Add(entity, new Velocity { X = Fixed64.One });
 
-SequentialScheduler scheduler = new();
-scheduler.AddTickSystem(new MovementSystem());
 PositionFrameSystem frame = new(entity);
-scheduler.AddFrameSystem(frame);
 ManualTimeSource source = new();
-using SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
+using var host = SimulationHost.CreateBuilder()
+    .WithWorld(world)
+    .WithTickRate(50)
+    .WithTimeSource(source)
+    .AddSystem(new MovementSystem())
+    .AddSystem(frame)
+    .Build();
 host.Initialize(); // Optional: the first Update also initializes all systems.
 
 source.Advance(TimeSpan.FromMilliseconds(20));

@@ -54,7 +54,7 @@ namespace MBG.Engine.Tests.Runtime
                 Frames++;
 
                 LastPosition = context.World.Read<Position>(entity).X;
-                LastTick = context.Time.Current.Tick;
+                LastTick = context.Time.SimulationTime.Tick;
             }
         }
 
@@ -179,7 +179,7 @@ namespace MBG.Engine.Tests.Runtime
             host.Update();
             Assert.Equal((ulong)(1 + expected), host.Clock.Current.Tick);
             Assert.Equal(Fixed64.FromInt64(1 + expected), world.Read<Position>(entity).X);
-            Assert.Equal(Fixed64.Half, host.Clock.Current.Alpha);
+            Assert.Equal(Fixed64.Half, host.Clock.GetSnapshot().InterpolationAlpha);
             host.Update();
             Assert.Equal((ulong)(1 + expected), host.Clock.Current.Tick);
         }

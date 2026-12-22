@@ -14,7 +14,7 @@ namespace MBG.Engine.Scheduling
         private readonly List<ITickSystem> _tickSystems = [];
         private readonly List<IFrameSystem> _frameSystems = [];
         private readonly List<CommandBuffer> _buffers = [];
-        private DeferredEntityResults _results = new();
+        private readonly DeferredEntityResults _results = new();
         private World? _world;
         private bool _closed;
 
@@ -54,7 +54,7 @@ namespace MBG.Engine.Scheduling
 
         void IScheduler.CloseRegistration() => _closed = true;
 
-        void IScheduler.RunTick(in TickContext ctx)
+        void IScheduler.RunTick(in TickTime ctx)
         {
             var world = _world!;
             world.Execution.BeginSystems();
@@ -75,7 +75,6 @@ namespace MBG.Engine.Scheduling
                     world.Execution.EndSystems();
                     _results.Clear();
                 }
-                _results = new();
                 foreach (var buffer in _buffers)
                 {
                     try { buffer.Playback(); }
@@ -88,7 +87,7 @@ namespace MBG.Engine.Scheduling
             }
         }
 
-        void IScheduler.RunFrame(in ClockSnapshot clock)
+        void IScheduler.RunFrame(in FrameTime clock)
         {
             var world = _world!;
             world.Execution.BeginSystems();

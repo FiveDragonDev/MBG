@@ -7,9 +7,9 @@ namespace MBG.Engine.Scheduling.Systems
     public readonly struct FrameSystemContext
     {
         public ReadOnlyWorld World { get; }
-        public ClockSnapshot Time { get; }
+        public FrameTime Time { get; }
 
-        public FrameSystemContext(ReadOnlyWorld world, in ClockSnapshot time)
+        public FrameSystemContext(ReadOnlyWorld world, in FrameTime time)
         {
             World = world;
             Time = time;
