@@ -16,8 +16,9 @@ namespace MBG.Engine.Ecs.Access
         public bool IsAlive(EntityHandle entity) => _world.IsAlive(entity);
 
         public bool Has<T>(EntityHandle entity) where T : unmanaged => _world.Has<T>(entity);
-        public ref readonly T Read<T>(EntityHandle entity) where T : unmanaged => ref _world.Get<T>(entity);
-        public ref T Write<T>(EntityHandle entity) where T : unmanaged => ref _world.Get<T>(entity);
+        public ref readonly T Read<T>(EntityHandle entity) where T : unmanaged => ref _world.Read<T>(entity);
+        public ref T Write<T>(EntityHandle entity) where T : unmanaged => ref _world.Write<T>(entity);
+        public void Set<T>(EntityHandle entity, in T value) where T : unmanaged => _world.Set(entity, value);
 
         public WritableQueryEnumerable Query(QueryDescription description) => new(_world.GetQuery(description));
 

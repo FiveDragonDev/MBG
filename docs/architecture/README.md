@@ -53,15 +53,16 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 
 ```text
 SimulationHost.Update()
++-- Initialize all owned systems once (if needed)
 +-- SimulationClock.AdvanceClamped(MaxTicksPerFrame)
 |   +-- ITimeSource.Elapsed
 |       +-- Calculate delta → Accumulator → Tick queue
 +-- while (TryStep(out ctx))
-|   +-- IScheduler.RunTick(World, ctx)
+|   +-- IScheduler.RunTick(ctx) [internal, session-bound World]
 |       +-- SequentialScheduler: tick systems in registration order
 |       +-- Playback per-registration command buffers in order
 +-- SimulationClock.GetSnapshot()
-+-- IScheduler.RunFrame(World, snapshot)
++-- IScheduler.RunFrame(snapshot) [internal]
 ```
 
 The host owns `SimulationClock` and exposes it as `IClock`, with `Current` and

@@ -4,15 +4,18 @@ using MBG.Engine.Ecs;
 
 namespace MBG.Engine.Scheduling
 {
+    /// <summary>Session-owned registration policy. Execution is internal and driven by SimulationHost.</summary>
     public interface IScheduler
     {
+        /// <summary>Transfers ownership to the session. Instances must not be shared across sessions.</summary>
         void AddTickSystem(ITickSystem system);
+        /// <summary>Transfers ownership to the session; dual-phase instances are owned once.</summary>
         void AddFrameSystem(IFrameSystem system);
 
-        /// <summary>Owns the world's system phase, command cleanup and ordered playback barrier.</summary>
-        void RunTick(World world, in TickContext ctx);
-
-        /// <summary>Runs frame systems inside the world's system phase.</summary>
-        void RunFrame(World world, in ClockSnapshot clock);
+        internal IReadOnlyList<IGameSystem> Attach(World world);
+        internal void CloseRegistration();
+        internal void RunTick(in TickContext ctx);
+        internal void RunFrame(in ClockSnapshot clock);
+        internal void Clear();
     }
 }

@@ -157,7 +157,7 @@ namespace MBG.Engine.Tests.Ecs
             var last = world.Create(archetype);
             var nextChunk = world.Create(archetype);
 
-            world.GetRef<Position>(last).X = 77;
+            world.Write<Position>(last).X = 77;
             Assert.Equal(2, archetype.Chunks.Count);
             Assert.True(world.TryGetLocation(middle, out var oldLocation));
             Assert.Equal(1, oldLocation.Row);
@@ -173,7 +173,7 @@ namespace MBG.Engine.Tests.Ecs
             Assert.Equal(1, movedLocation.Row);
 
             Assert.Equal(last, movedLocation.Chunk!.Entities[movedLocation.Row]);
-            Assert.Equal(77L, world.GetRef<Position>(last).X);
+            Assert.Equal(77L, world.Read<Position>(last).X);
 
             // The dense-list swap moves nextChunk, while the chunk swap moves last.
             Assert.True(world.TryGetLocation(nextChunk, out var otherLocation));
@@ -183,10 +183,10 @@ namespace MBG.Engine.Tests.Ecs
             var reused = world.Create(archetype);
             Assert.Equal(middle.Id, reused.Id);
             Assert.Equal(middle.Gen + 1, reused.Gen);
-            Assert.Equal(0L, world.GetRef<Position>(reused).X);
+            Assert.Equal(0L, world.Read<Position>(reused).X);
             Assert.False(world.Destroy(middle));
 
-            Assert.Throws<InvalidOperationException>(() => world.GetRef<Position>(middle));
+            Assert.Throws<InvalidOperationException>(() => world.Read<Position>(middle));
             Assert.True(world.IsAlive(first));
             Assert.True(world.Destroy(reused));
             Assert.True(world.Destroy(nextChunk));
@@ -293,7 +293,7 @@ namespace MBG.Engine.Tests.Ecs
                 {
                     bool hasPosition = random.Next(2) == 0;
                     var entity = world.Create(hasPosition ? populated : world.EmptyArchetype);
-                    if (hasPosition) world.GetRef<Position>(entity).X = step;
+                    if (hasPosition) world.Write<Position>(entity).X = step;
                     live.Add(entity, hasPosition ? step : null);
                 }
                 else
@@ -319,7 +319,7 @@ namespace MBG.Engine.Tests.Ecs
                             Assert.True(world.TryGetLocation(entity, out var location));
                             Assert.Same(chunk, location.Chunk);
                             Assert.Equal(row, location.Row);
-                            if (live[entity] is long value) Assert.Equal(value, world.GetRef<Position>(entity).X);
+                            if (live[entity] is long value) Assert.Equal(value, world.Read<Position>(entity).X);
                         }
                     }
                 }

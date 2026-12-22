@@ -64,8 +64,8 @@ namespace MBG.Engine.Tests.Runtime
                 Assert.Equal(18, sum);
 
                 // The query is disposed: the system phase itself must still protect the owner.
-                Assert.Throws<InvalidOperationException>(() => owner.CreateEntity());
-                Assert.Throws<InvalidOperationException>(() => owner.DestroyEntity(entity));
+                Assert.Throws<InvalidOperationException>(() => owner.Create());
+                Assert.Throws<InvalidOperationException>(() => owner.Destroy(entity));
                 Assert.Throws<InvalidOperationException>(() => owner.Remove<Value>(entity));
                 Assert.Throws<InvalidOperationException>(() => new CommandBuffer(owner).Playback());
             }
@@ -75,13 +75,13 @@ namespace MBG.Engine.Tests.Runtime
         public void FrameReadsPostPlaybackStateAndKeepsOwnerStructurallyGuarded()
         {
             World world = new();
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             world.Add(entity, new Value { Number = 1 });
             SequentialScheduler scheduler = new();
             scheduler.AddTickSystem(new System((view, writer, _) =>
             {
                 foreach (var chunk in view.Query<Value>()) chunk.Write<Value>()[0].Number = 7;
-                var ticket = writer.CreateEntity();
+                var ticket = writer.Create();
                 writer.Add(ticket, new Value { Number = 11 });
             }));
             scheduler.AddTickSystem(new System((view, _, _) =>
@@ -92,11 +92,13 @@ namespace MBG.Engine.Tests.Runtime
             ReadOnlyFrame frame = new(world, entity);
             scheduler.AddFrameSystem(frame);
 
-            scheduler.RunTick(world, default);
-            scheduler.RunFrame(world, default);
-            scheduler.RunFrame(world, default);
+            ManualTimeSource source = new();
+            using SimulationHost host = new(world, new(), TickRate.Default, source, scheduler);
+            source.Advance(TimeSpan.FromMilliseconds(20));
+            host.Update();
+            host.Update();
             Assert.Equal(2, frame.Calls);
-            Assert.True(world.DestroyEntity(entity));
+            Assert.True(world.Destroy(entity));
 
             Assert.Equal(typeof(ReadOnlyWorld), typeof(FrameSystemContext).GetProperty("World")!.PropertyType);
             Assert.Null(typeof(FrameSystemContext).GetProperty("Commands"));
@@ -123,10 +125,9 @@ namespace MBG.Engine.Tests.Runtime
         }
 
         [Fact]
-        public void SchedulerResultsAreWorldLocalAndSurviveFramesWithoutTicks()
+        public void SessionResultsSurviveFramesWithoutTicks()
         {
             World first = new();
-            World second = new();
             SequentialScheduler scheduler = new();
 
             DeferredEntity ticket = default;
@@ -135,8 +136,7 @@ namespace MBG.Engine.Tests.Runtime
             scheduler.AddTickSystem(new System((view, writer, resolver) =>
             {
                 calls++;
-                if (calls == 1) ticket = writer.CreateEntity();
-                else if (calls == 2) Assert.False(resolver.TryResolve(ticket, out _));
+                if (calls == 1) ticket = writer.Create();
                 else
                 {
                     Assert.True(resolver.TryResolve(ticket, out var entity));
@@ -144,16 +144,16 @@ namespace MBG.Engine.Tests.Runtime
                 }
             }));
 
-            scheduler.RunTick(first, default);
-
-            scheduler.RunFrame(first, default);
-            scheduler.RunFrame(first, default);
-
-            scheduler.RunTick(second, default);
-            scheduler.RunTick(first, default);
+            ManualTimeSource source = new();
+            using SimulationHost host = new(first, new(), TickRate.Default, source, scheduler);
+            source.Advance(TimeSpan.FromMilliseconds(20));
+            host.Update();
+            host.Update();
+            host.Update();
+            source.Advance(TimeSpan.FromMilliseconds(20));
+            host.Update();
 
             Assert.Equal(1, first.EntityCount);
-            Assert.Equal(0, second.EntityCount);
         }
 
         [Theory]
@@ -170,7 +170,7 @@ namespace MBG.Engine.Tests.Runtime
 
             int tick = 0;
             CommandBuffer foreign = new(world);
-            var foreignTicket = foreign.CreateEntity();
+            var foreignTicket = foreign.Create();
             foreign.Playback();
 
             scheduler.AddTickSystem(new System((view, writer, resolver) =>
@@ -178,12 +178,12 @@ namespace MBG.Engine.Tests.Runtime
                 tick++;
                 if (tick == 1)
                 {
-                    ticket = writer.CreateEntity();
+                    ticket = writer.Create();
                     writer.Add(ticket, new Value { Number = 42 });
                 }
                 else if (tick == 2)
                 {
-                    writer.CreateEntity();
+                    writer.Create();
 
                     Assert.True(resolver.TryResolve(ticket, out created));
                     Assert.True(view.IsAlive(created));
@@ -278,12 +278,12 @@ namespace MBG.Engine.Tests.Runtime
                     return;
                 }
 
-                ticket = writer.CreateEntity();
+                ticket = writer.Create();
                 writer.Add(ticket, new Value());
                 writer.Add(ticket, new Value());
             }));
 
-            scheduler.AddTickSystem(new System((_, writer, _) => { if (fail) writer.CreateEntity(); }));
+            scheduler.AddTickSystem(new System((_, writer, _) => { if (fail) writer.Create(); }));
 
             ManualTimeSource source = new();
             SimulationHost host = new(world, new(), TickRate.Default, source, scheduler);
@@ -305,16 +305,19 @@ namespace MBG.Engine.Tests.Runtime
         }
 
         [Fact]
-        public void DirectSchedulerOwnsPhasesAndPlaybackOrder()
+        public void SessionOwnsPhasesAndPlaybackOrder()
         {
             World world = new();
             var entity = world.Create();
             SequentialScheduler scheduler = new();
 
+            ManualTimeSource source = new();
+            using SimulationHost host = new(world, new(), TickRate.Default, source, scheduler);
+
             scheduler.AddTickSystem(new System((_, writer, _) =>
             {
                 Assert.Throws<InvalidOperationException>(() => world.Create());
-                Assert.Throws<InvalidOperationException>(() => scheduler.RunTick(world, default));
+                Assert.Throws<InvalidOperationException>(host.Update);
                 writer.Add(entity, new Value { Number = 1 });
             }));
 
@@ -324,9 +327,10 @@ namespace MBG.Engine.Tests.Runtime
                 writer.Add(entity, new Value { Number = 2 });
             }));
 
-            scheduler.RunTick(world, default);
+            source.Advance(TimeSpan.FromMilliseconds(20));
+            host.Update();
 
-            Assert.Equal(2, world.Get<Value>(entity).Number);
+            Assert.Equal(2, world.Read<Value>(entity).Number);
             world.Create();
         }
     }

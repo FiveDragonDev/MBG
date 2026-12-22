@@ -48,7 +48,7 @@ namespace MBG.Engine.Tests.Ecs
 
             for (int i = 0; i < 6; i++)
             {
-                var entity = world.CreateEntity();
+                var entity = world.Create();
 
                 world.Add(entity, new Position { X = i });
                 positions.Add(entity);
@@ -60,13 +60,13 @@ namespace MBG.Engine.Tests.Ecs
                 }
             }
 
-            var frozen = world.CreateEntity();
+            var frozen = world.Create();
             world.Add(frozen, new Position());
             world.Add(frozen, new Velocity());
             world.Add(frozen, new Frozen());
             positions.Add(frozen);
 
-            var empty = world.CreateEntity();
+            var empty = world.Create();
 
             Assert.True(positions.SetEquals(Collect(world.ReadOnly, all)));
             Assert.True(expectedMoving.SetEquals(Collect(world.ReadOnly, moving)));
@@ -95,7 +95,7 @@ namespace MBG.Engine.Tests.Ecs
             var everything = QueryDescription.Create().Build();
             Assert.Empty(Collect(world.ReadOnly, everything));
 
-            var empty = world.CreateEntity();
+            var empty = world.Create();
             Assert.Equal(new[] { empty }, Collect(world.ReadOnly, everything));
 
             var missing = QueryDescription.Create().WithAll<Position>().Build();
@@ -119,7 +119,7 @@ namespace MBG.Engine.Tests.Ecs
             builder.Without<Velocity>(); // Must not mutate query.
             Assert.Empty(Collect(world.ReadOnly, query));
 
-            var first = world.CreateEntity();
+            var first = world.Create();
             world.Add(first, new Position { X = 10 });
             Assert.Contains(first, Collect(world.ReadOnly, query));
 
@@ -128,7 +128,7 @@ namespace MBG.Engine.Tests.Ecs
 
             for (int i = 0; i < 5; i++)
             {
-                var entity = world.CreateEntity();
+                var entity = world.Create();
                 world.Add(entity, new Position());
             }
 
@@ -140,7 +140,7 @@ namespace MBG.Engine.Tests.Ecs
             world.Add(first, new Position { X = 30 });
             Assert.Equal(6, Collect(world.ReadOnly, query).Count);
 
-            world.DestroyEntity(first);
+            world.Destroy(first);
             Assert.Equal(5, Collect(world.ReadOnly, query).Count);
 
             world.Clear();
@@ -151,7 +151,7 @@ namespace MBG.Engine.Tests.Ecs
         public void AccessWritesAndReadOnlyViewReflectsLiveState()
         {
             var world = CreateWorld();
-            var entity = world.CreateEntity();
+            var entity = world.Create();
 
             world.Add(entity, new Position { X = 10 });
             world.Add(entity, new Velocity { X = 3 });
@@ -183,7 +183,7 @@ namespace MBG.Engine.Tests.Ecs
             Assert.Throws<InvalidOperationException>(() => access.Write<Frozen>(entity));
             Assert.Throws<InvalidOperationException>(() => access.Read<Frozen>(entity));
 
-            world.DestroyEntity(entity);
+            world.Destroy(entity);
             Assert.Throws<InvalidOperationException>(() => access.Write<Position>(entity));
             Assert.Throws<InvalidOperationException>(() => access.Read<Position>(entity));
             Assert.Throws<InvalidOperationException>(() => read.Read<Position>(entity));
@@ -222,13 +222,13 @@ namespace MBG.Engine.Tests.Ecs
         public void StructuralChangesAreBlockedAndBreakAndExceptionReleaseIteration()
         {
             var world = CreateWorld();
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             var query = QueryDescription.Create().Build();
 
             foreach (var chunk in world.ReadOnly.Query(query))
             {
-                Assert.Throws<InvalidOperationException>(() => world.CreateEntity());
-                Assert.Throws<InvalidOperationException>(() => world.DestroyEntity(entity));
+                Assert.Throws<InvalidOperationException>(() => world.Create());
+                Assert.Throws<InvalidOperationException>(() => world.Destroy(entity));
                 Assert.Throws<InvalidOperationException>(() => world.Add(entity, new Position()));
                 Assert.Throws<InvalidOperationException>(() => world.Remove<Position>(entity));
                 Assert.Throws<InvalidOperationException>(() => world.Clear());
@@ -245,14 +245,14 @@ namespace MBG.Engine.Tests.Ecs
             });
 
             Assert.True(world.Remove<Position>(entity));
-            Assert.True(world.DestroyEntity(entity));
+            Assert.True(world.Destroy(entity));
         }
 
         [Fact]
         public void NestedAndCopiedEnumeratorsCannotReleaseOtherLeases()
         {
             var world = CreateWorld();
-            world.CreateEntity();
+            world.Create();
 
             var query = QueryDescription.Create().Build();
             var first = world.ReadOnly.Query(query).GetEnumerator();
@@ -399,7 +399,7 @@ namespace MBG.Engine.Tests.Ecs
             var world = CreateWorld();
             var query = QueryDescription.Create().Build();
 
-            world.CreateEntity();
+            world.Create();
             for (int i = 0; i < 1000; i++)
                 foreach (var chunk in world.ReadOnly.Query(query)) _ = chunk.Count;
 

@@ -9,6 +9,7 @@ namespace MBG.Engine.Ecs.Commands.Recording
         private interface IComponentCommand
         {
             void Add(World world, EntityHandle entity, ReadOnlySpan<byte> payload);
+            void Set(World world, EntityHandle entity, ReadOnlySpan<byte> payload);
             void Remove(World world, EntityHandle entity);
         }
 
@@ -18,6 +19,8 @@ namespace MBG.Engine.Ecs.Commands.Recording
                 world.Add(entity, MemoryMarshal.Read<T>(payload));
 
             public void Remove(World world, EntityHandle entity) => world.Remove<T>(entity);
+            public void Set(World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
+                world.Set(entity, MemoryMarshal.Read<T>(payload));
         }
 
         private readonly Dictionary<Type, int> _ids = [];
@@ -42,5 +45,8 @@ namespace MBG.Engine.Ecs.Commands.Recording
 
         public void Remove(int id, World world, EntityHandle entity) =>
             _commands[id - 1].Remove(world, entity);
+
+        public void Set(int id, World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
+            _commands[id - 1].Set(world, entity, payload);
     }
 }

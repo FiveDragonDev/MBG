@@ -10,20 +10,71 @@ both interfaces must be registered in both lists to receive both callbacks.
 ## Contracts
 
 ```csharp
+void Initialize(in SystemInitializationContext context);
 void Tick(in TickSystemContext context);
 void Frame(in FrameSystemContext context);
+void Dispose();
 ```
+
+`ITickSystem` and `IFrameSystem` inherit `IGameSystem : IDisposable`. Initialize
+and Dispose have empty default interface implementations: no base class is needed.
+
+## Session ownership and lifecycle
+
+One `SimulationHost` session has one World and one set of system instances.
+Registering a system transfers its ownership to the session. Use different
+instances and a different scheduler for each session; a scheduler cannot be attached
+to a second host. Its phase execution API is internal and takes no World argument.
+`IScheduler` exposes registration publicly; implementing execution policies is
+currently an engine-internal extension point.
+
+Populate the World before starting the session. Pass external services through
+system constructors; there is no service locator. Use `using SimulationHost host =
+new(...)` and optionally call `host.Initialize()` explicitly. Otherwise the first
+Update initializes **all** systems before advancing the clock, even with zero ticks.
+The host does not clear the World (including a caller-supplied World) and does not
+dispose services injected into systems. Systems should release only their own resources.
+
+Initialization runs in first-registration order, once per object identity. A dual
+Tick/Frame object is registered in both phases but initialized and disposed once.
+Duplicate registration in the same phase throws `ArgumentException`. Registration
+closes when initialization begins, or on disposal before initialization.
+
+`SystemInitializationContext.World` is a `SystemWorld`: it permits reading and
+writing existing values and querying chunks. `context.PrepareQuery(description)`
+compiles and warms the world-local query cache without iteration. It exposes neither
+unrestricted World nor structural commands. Initialization has the same structural
+guard as tick/frame execution, including captured World references. Dispose manual
+enumerators and do not retain writable access beyond callbacks.
+
+No Tick/Frame runs until every Initialize succeeds. A successful repeated Initialize
+is a no-op. On failure the host first disposes successfully initialized instances in
+reverse order, then all remaining instances in reverse registration order, including
+the failing instance and those never initialized. Systems must support Dispose after
+partial or absent initialization. Value changes are not rolled back. If cleanup
+succeeds the original exception is rethrown; otherwise an `AggregateException`
+contains the original exception first, followed by cleanup errors.
+
+Normal Dispose attempts every instance in reverse registration order and reports
+all errors in an `AggregateException`. No instance is disposed twice, including after
+cleanup failure. Repeated Dispose is a no-op. Update/Initialize after disposal throw
+`ObjectDisposedException`; after initialization failure they throw
+`InvalidOperationException`. Reentrant Initialize/Update/Dispose from any callback
+throw `InvalidOperationException`. Dispose runs outside the system execution phase;
+external active query iteration rejects initialization, update and disposal before
+they start. Execution guards are released in finally on callback failure.
 
 Access views are in `MBG.Engine.Ecs.Access`, commands in
 `MBG.Engine.Ecs.Commands`, and the resolver in
 `MBG.Engine.Ecs.Commands.Deferred`. System interfaces are in
 `MBG.Engine.Scheduling.Systems`; time values are in `MBG.Engine.Timing.Ticks`.
 
-Both contexts are `readonly struct` values in `MBG.Engine.Scheduling.Systems`,
+All three contexts are `readonly struct` values in `MBG.Engine.Scheduling.Systems`,
 passed by `in` without a separate heap allocation per callback.
 
 | Context | Properties |
 | --- | --- |
+| `SystemInitializationContext` | `World: SystemWorld`; `PrepareQuery(QueryDescription)` |
 | `TickSystemContext` | `World: SystemWorld`, `Time: TickContext`, `Commands: CommandWriter`, `CreatedEntities: DeferredEntityResolver` |
 | `FrameSystemContext` | `World: ReadOnlyWorld`, `Time: ClockSnapshot` |
 
@@ -34,10 +85,8 @@ from the previous tick. Frame systems receive a live read-only world view and an
 immutable clock snapshot. See [ECS integration](ecs-systems.md) for lifetimes,
 failure behavior and a complete host setup.
 
-Registration during execution and recursive scheduler calls throw
-`InvalidOperationException`. A custom `IScheduler` owns the world system phase,
-command cleanup and playback barrier; `SimulationHost` delegates those operations
-to it.
+The scheduler owns tick/frame guards, command cleanup and the playback barrier;
+the host owns initialization guards and lifecycle state.
 
 ## Real-time integration
 

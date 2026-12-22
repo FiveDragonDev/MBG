@@ -26,18 +26,19 @@ The engine separates fixed-step state updates from frame updates. One `Simulatio
 | `TickSystemContext` | SystemWorld, TickContext time, command writer and deferred creation resolver |
 | `FrameSystemContext` | ReadOnlyWorld and ClockSnapshot time |
 | `SimulationPolicy` | Stores execution settings |
-| `SimulationHost` | Advances the clock and invokes the scheduler |
+| `SimulationHost` | Owns system lifecycle, advances the clock and invokes the scheduler |
 | `IScheduler` | Controls system phases, calls and structural playback |
 
 ## Update sequence
 
-1. The host rejects recursive updates and checks structural access, then calls `AdvanceClamped(MaxTicksPerFrame)`.
+1. The host checks lifecycle/reentrancy and structural access, initializes all systems if needed, then calls `AdvanceClamped(MaxTicksPerFrame)`.
 2. The clock reads the time source and accumulates the positive delta above the highest accepted reading.
 3. Complete ticks are extracted arithmetically; the remainder is retained and the total queue is capped.
-4. The host calls `TryStep` until the queue is empty, passing the world and each context to `RunTick`. The sequential scheduler runs all tick systems, then plays back their command buffers.
-5. The host captures `GetSnapshot()` and calls `RunFrame(World, snapshot)` once, even when no tick ran.
+4. The host calls `TryStep` until the queue is empty, passing each context to internal `RunTick`. The scheduler is bound to this session's World and runs all tick systems, then plays back their command buffers.
+5. The host captures `GetSnapshot()` and calls internal `RunFrame(snapshot)` once, even when no tick ran.
 
-The `IScheduler` implementation defines system order. The host has no system list.
+The scheduler defines phase order; the host tracks distinct owned instances in
+first-registration order for [initialization and disposal](systems.md#session-ownership-and-lifecycle).
 
 ## Tick rate and context
 

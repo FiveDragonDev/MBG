@@ -2,7 +2,7 @@ using MBG.Engine.Ecs.Entities;
 
 namespace MBG.Engine.Ecs.Commands.Recording
 {
-    internal enum CommandKind : byte { Create, Destroy, Add, Remove }
+    internal enum CommandKind : byte { Create, Destroy, Add, Set, Remove }
 
     internal struct CommandRecord
     {

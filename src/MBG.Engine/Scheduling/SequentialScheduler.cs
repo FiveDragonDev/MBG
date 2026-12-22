@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using MBG.Engine.Scheduling.Systems;
 using MBG.Engine.Timing.Ticks;
 using MBG.Engine.Ecs;
@@ -7,110 +6,108 @@ using MBG.Engine.Ecs.Commands.Deferred;
 
 namespace MBG.Engine.Scheduling
 {
-    /// <summary>Single-threaded registration-order execution, including the playback barrier.
-    /// Each world has independent per-registration command buffers and creation results.</summary>
+    /// <summary>Registration-order execution for exactly one host and world.
+    /// Registration transfers ownership to that session. Never share instances across sessions.</summary>
     public sealed class SequentialScheduler : IScheduler
     {
-        private sealed class State
-        {
-            internal readonly List<CommandBuffer> Buffers = [];
-            internal DeferredEntityResults Results = new();
-        }
-
-        private readonly ConditionalWeakTable<World, State> _states = [];
-
+        private readonly List<IGameSystem> _systems = [];
         private readonly List<ITickSystem> _tickSystems = [];
         private readonly List<IFrameSystem> _frameSystems = [];
-
-        private bool _running;
+        private readonly List<CommandBuffer> _buffers = [];
+        private DeferredEntityResults _results = new();
+        private World? _world;
+        private bool _closed;
 
         public void AddTickSystem(ITickSystem system)
         {
-            EnsureIdle();
-            ArgumentNullException.ThrowIfNull(system);
+            EnsureRegistration(system, _tickSystems);
             _tickSystems.Add(system);
+            AddOwned(system);
         }
 
         public void AddFrameSystem(IFrameSystem system)
         {
-            EnsureIdle();
-            ArgumentNullException.ThrowIfNull(system);
+            EnsureRegistration(system, _frameSystems);
             _frameSystems.Add(system);
+            AddOwned(system);
         }
 
-        public void RunTick(World world, in TickContext ctx)
+        private void EnsureRegistration<T>(T system, List<T> phase) where T : IGameSystem
         {
-            EnsureIdle();
-            ArgumentNullException.ThrowIfNull(world);
+            if (_closed) throw new InvalidOperationException("System registration is closed.");
+            ArgumentNullException.ThrowIfNull(system);
+            if (phase.Any(item => ReferenceEquals(item, system)))
+                throw new ArgumentException("The system is already registered in this phase.", nameof(system));
+        }
 
+        private void AddOwned(IGameSystem system)
+        {
+            if (!_systems.Any(item => ReferenceEquals(item, system))) _systems.Add(system);
+        }
+
+        IReadOnlyList<IGameSystem> IScheduler.Attach(World world)
+        {
+            if (_world is not null) throw new InvalidOperationException("The scheduler already belongs to a session.");
+            _world = world;
+            return _systems.AsReadOnly();
+        }
+
+        void IScheduler.CloseRegistration() => _closed = true;
+
+        void IScheduler.RunTick(in TickContext ctx)
+        {
+            var world = _world!;
             world.Execution.BeginSystems();
-            _running = true;
-
-            State? state = null;
-
             try
             {
                 try
                 {
-                    state = _states.GetOrCreateValue(world);
-                    while (state.Buffers.Count < _tickSystems.Count) state.Buffers.Add(new(world));
-
-                    var resolver = state.Results.Resolver;
-
+                    while (_buffers.Count < _tickSystems.Count) _buffers.Add(new(world));
+                    var resolver = _results.Resolver;
                     for (int i = 0; i < _tickSystems.Count; i++)
                     {
-                        TickSystemContext context = new(world.Access, ctx, state.Buffers[i].Writer, resolver);
+                        TickSystemContext context = new(world.Access, ctx, _buffers[i].Writer, resolver);
                         _tickSystems[i].Tick(in context);
                     }
                 }
                 finally
                 {
                     world.Execution.EndSystems();
-                    state?.Results.Clear();
+                    _results.Clear();
                 }
-
-                state.Results = new();
-                foreach (var buffer in state.Buffers)
+                _results = new();
+                foreach (var buffer in _buffers)
                 {
                     try { buffer.Playback(); }
-                    finally { buffer.CopyResultsTo(state.Results); }
+                    finally { buffer.CopyResultsTo(_results); }
                 }
             }
             finally
             {
-                // Discard any unplayed suffix after a system/playback failure.
-                if (state is not null)
-                    foreach (var buffer in state.Buffers)
-                        buffer.Clear();
-
-                _running = false;
+                foreach (var buffer in _buffers) buffer.Clear();
             }
         }
 
-        public void RunFrame(World world, in ClockSnapshot clock)
+        void IScheduler.RunFrame(in ClockSnapshot clock)
         {
-            EnsureIdle();
-            ArgumentNullException.ThrowIfNull(world);
-
+            var world = _world!;
             world.Execution.BeginSystems();
-            _running = true;
-
             try
             {
                 FrameSystemContext context = new(world.ReadOnly, clock);
-                foreach (var system in _frameSystems)
-                    system.Frame(in context);
+                foreach (var system in _frameSystems) system.Frame(in context);
             }
-            finally
-            {
-                world.Execution.EndSystems();
-                _running = false;
-            }
+            finally { world.Execution.EndSystems(); }
         }
 
-        private void EnsureIdle()
+        void IScheduler.Clear()
         {
-            if (_running) throw new InvalidOperationException("Scheduler execution and registration cannot be reentered.");
+            foreach (var buffer in _buffers) buffer.Clear();
+            _results.Clear();
+            _buffers.Clear();
+            _tickSystems.Clear();
+            _frameSystems.Clear();
+            _systems.Clear();
         }
     }
 }

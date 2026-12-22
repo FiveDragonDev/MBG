@@ -66,7 +66,7 @@ namespace MBG.Engine.Tests.Runtime
         public void MovementAndFrameObserveFixedTicks(int milliseconds, int expectedTicks)
         {
             World world = new();
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             world.Add(entity, new Position());
             world.Add(entity, new Velocity { X = Fixed64.One });
 
@@ -89,7 +89,7 @@ namespace MBG.Engine.Tests.Runtime
             Assert.Equal((ulong)expectedTicks, frame.LastTick);
 
             Assert.Equal(TickRate.Default.DeltaTime * Fixed64.FromUInt64((ulong)expectedTicks), frame.LastPosition);
-            Assert.Equal(world.Get<Position>(entity).X, frame.LastPosition);
+            Assert.Equal(world.Read<Position>(entity).X, frame.LastPosition);
 
             host.Update();
             Assert.Equal(expectedTicks, movement.Ticks);
@@ -104,7 +104,7 @@ namespace MBG.Engine.Tests.Runtime
                 if (!context.World.Has<Marker>(entity)) context.Commands.Add(entity, new Marker());
 
                 Assert.Null(typeof(CommandWriter).GetMethod("Playback"));
-                Assert.Throws<InvalidOperationException>(() => owner.CreateEntity());
+                Assert.Throws<InvalidOperationException>(() => owner.Create());
             }
         }
 
@@ -128,7 +128,7 @@ namespace MBG.Engine.Tests.Runtime
         public void PlaybackRunsAfterAllSystemsButBeforeNextTickAndFrame()
         {
             World world = new();
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             world.Add(entity, new Position());
 
             SequentialScheduler scheduler = new();
@@ -158,7 +158,7 @@ namespace MBG.Engine.Tests.Runtime
         public void FailedUpdatePendingTicksShareNextFrameBudget(int nextLimit, int seconds, int expected)
         {
             World world = new();
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             world.Add(entity, new Position());
             SequentialScheduler scheduler = new();
             scheduler.AddTickSystem(new Producer(entity, world));
@@ -171,14 +171,14 @@ namespace MBG.Engine.Tests.Runtime
 
             Assert.Throws<ArithmeticException>(host.Update);
             Assert.Equal(1UL, host.Clock.Current.Tick);
-            Assert.Equal(Fixed64.One, world.Get<Position>(entity).X);
+            Assert.Equal(Fixed64.One, world.Read<Position>(entity).X);
 
             failing.Fail = false;
             policy.MaxTicksPerFrame = nextLimit;
             source.Advance(TimeSpan.FromSeconds(seconds));
             host.Update();
             Assert.Equal((ulong)(1 + expected), host.Clock.Current.Tick);
-            Assert.Equal(Fixed64.FromInt64(1 + expected), world.Get<Position>(entity).X);
+            Assert.Equal(Fixed64.FromInt64(1 + expected), world.Read<Position>(entity).X);
             Assert.Equal(Fixed64.Half, host.Clock.Current.Alpha);
             host.Update();
             Assert.Equal((ulong)(1 + expected), host.Clock.Current.Tick);
@@ -192,7 +192,7 @@ namespace MBG.Engine.Tests.Runtime
             {
                 if (!Fail) return;
                 
-                context.Commands.CreateEntity();
+                context.Commands.Create();
                 throw new ArithmeticException();
             }
         }
@@ -212,7 +212,7 @@ namespace MBG.Engine.Tests.Runtime
             Assert.Throws<ArithmeticException>(() => host.Update());
             Assert.Equal(0, world.EntityCount);
             
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             system.Fail = false;
             
             source.Advance(TimeSpan.FromMilliseconds(20));

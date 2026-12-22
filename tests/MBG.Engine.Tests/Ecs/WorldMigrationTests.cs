@@ -34,7 +34,7 @@ namespace MBG.Engine.Tests.Ecs
         public void AddAndRemovePreserveCommonValuesAndReturnToEmpty()
         {
             World world = new(chunkCapacity: 2);
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             Assert.True(world.IsAlive(entity));
             Assert.Same(world.EmptyArchetype, Location(world, entity).Chunk!.Archetype);
             Assert.False(world.Has<Position>(entity));
@@ -46,21 +46,21 @@ namespace MBG.Engine.Tests.Ecs
             Assert.True(world.Has<Position>(entity));
             Assert.True(world.Has<Velocity>(entity));
             Assert.True(world.Has<Health>(entity));
-            Assert.Equal(20L, world.Get<Position>(entity).Y);
-            Assert.Equal(30L, world.Get<Position>(entity).Z);
-            world.Get<Position>(entity).X = 99;
+            Assert.Equal(20L, world.Read<Position>(entity).Y);
+            Assert.Equal(30L, world.Read<Position>(entity).Z);
+            world.Write<Position>(entity).X = 99;
 
             Assert.True(world.Remove<Velocity>(entity));
             Assert.False(world.Has<Velocity>(entity));
-            Assert.Equal(99L, world.Get<Position>(entity).X);
-            Assert.Equal(50, world.Get<Health>(entity).Value);
+            Assert.Equal(99L, world.Read<Position>(entity).X);
+            Assert.Equal(50, world.Read<Health>(entity).Value);
             Assert.True(world.Remove<Health>(entity));
             Assert.Same(positionArchetype, Location(world, entity).Chunk!.Archetype);
             Assert.True(world.Remove<Position>(entity));
             Assert.Same(world.EmptyArchetype, Location(world, entity).Chunk!.Archetype);
             Assert.Equal(1, world.EntityCount);
             Assert.True(world.IsAlive(entity));
-            Assert.True(world.DestroyEntity(entity));
+            Assert.True(world.Destroy(entity));
             Assert.False(world.IsAlive(entity));
         }
 
@@ -68,8 +68,8 @@ namespace MBG.Engine.Tests.Ecs
         public void MigrationsFromFullChunksRepairSwapLocationsAndGrowDestination()
         {
             World world = new(chunkCapacity: 2);
-            var first = world.CreateEntity();
-            var second = world.CreateEntity();
+            var first = world.Create();
+            var second = world.Create();
             var source = Location(world, first).Chunk!;
             Assert.Equal(source.Capacity, source.Count);
 
@@ -84,21 +84,21 @@ namespace MBG.Engine.Tests.Ecs
             world.Add(first, new Velocity { Value = 3 });
             Assert.Equal(0, Location(world, second).Row);
             Assert.Same(full, Location(world, second).Chunk);
-            Assert.Equal(2L, world.Get<Position>(second).X);
+            Assert.Equal(2L, world.Read<Position>(second).X);
 
             world.Add(second, new Velocity { Value = 4 });
-            var third = world.CreateEntity();
+            var third = world.Create();
             world.Add(third, new Position { X = 5 });
             world.Add(third, new Velocity { Value = 6 });
             Assert.NotSame(Location(world, first).Chunk, Location(world, third).Chunk);
 
             Assert.True(world.Remove<Velocity>(first));
             Assert.Equal(0, Location(world, second).Row);
-            Assert.Equal(4, world.Get<Velocity>(second).Value);
-            Assert.Equal(1L, world.Get<Position>(first).X);
+            Assert.Equal(4, world.Read<Velocity>(second).Value);
+            Assert.Equal(1L, world.Read<Position>(first).X);
             Assert.True(world.Remove<Velocity>(second));
             Assert.True(world.Remove<Velocity>(third));
-            Assert.Equal(5L, world.Get<Position>(third).X);
+            Assert.Equal(5L, world.Read<Position>(third).X);
             Assert.Equal(3, world.EntityCount);
         }
 
@@ -106,22 +106,22 @@ namespace MBG.Engine.Tests.Ecs
         public void InvalidOperationsLeaveEntityAndStorageUnchanged()
         {
             World world = new();
-            var entity = world.CreateEntity();
+            var entity = world.Create();
             world.Add(entity, new Position { X = 12 });
             var before = Location(world, entity);
             Assert.Throws<InvalidOperationException>(() => world.Add(entity, new Position { X = 100 }));
-            Assert.Throws<InvalidOperationException>(() => world.Get<Velocity>(entity));
+            Assert.Throws<InvalidOperationException>(() => world.Read<Velocity>(entity));
 
             Assert.False(world.Remove<Velocity>(entity));
-            Assert.Equal(12L, world.Get<Position>(entity).X);
+            Assert.Equal(12L, world.Read<Position>(entity).X);
 
             Assert.Same(before.Chunk, Location(world, entity).Chunk);
             Assert.Equal(before.Row, Location(world, entity).Row);
             Assert.Equal(1, before.Chunk!.Count);
 
-            Assert.True(world.DestroyEntity(entity));
+            Assert.True(world.Destroy(entity));
 
-            var reused = world.CreateEntity();
+            var reused = world.Create();
             world.Add(reused, new Position { X = 13 });
             Assert.Equal(entity.Id, reused.Id);
             Assert.Equal(entity.Gen + 1, reused.Gen);
@@ -132,12 +132,12 @@ namespace MBG.Engine.Tests.Ecs
                 Assert.False(world.IsAlive(handle));
                 Assert.False(world.Has<Position>(handle));
                 Assert.False(world.Remove<Position>(handle));
-                Assert.False(world.DestroyEntity(handle));
+                Assert.False(world.Destroy(handle));
                 Assert.Throws<InvalidOperationException>(() => world.Add(handle, new Velocity()));
-                Assert.Throws<InvalidOperationException>(() => world.Get<Position>(handle));
+                Assert.Throws<InvalidOperationException>(() => world.Read<Position>(handle));
             }
 
-            Assert.Equal(13L, world.Get<Position>(reused).X);
+            Assert.Equal(13L, world.Read<Position>(reused).X);
             Assert.Equal(1, world.EntityCount);
         }
 
@@ -154,17 +154,17 @@ namespace MBG.Engine.Tests.Ecs
             Assert.Equal(registered, found);
 
             World world = new(chunkCapacity: 1);
-            var first = world.CreateEntity();
+            var first = world.Create();
             Assert.False(world.Has<Health>(first));
             Assert.False(world.Remove<Health>(first));
-            Assert.Throws<InvalidOperationException>(() => world.Get<Health>(first));
+            Assert.Throws<InvalidOperationException>(() => world.Read<Health>(first));
             Assert.Equal(1, world.RegisterComponent<Position>());
 
             world.Add(first, new Position { X = 1 });
             var oldChunk = Location(world, first).Chunk!;
             world.Add(first, new Velocity { Value = 2 });
             var currentChunk = Location(world, first).Chunk!;
-            var second = world.CreateEntity();
+            var second = world.Create();
 
             world.Clear();
             world.Clear();
@@ -178,7 +178,7 @@ namespace MBG.Engine.Tests.Ecs
             Assert.False(world.IsAlive(first));
             Assert.False(world.IsAlive(second));
 
-            var next = world.CreateEntity();
+            var next = world.Create();
             Assert.NotEqual(first, next);
             Assert.NotEqual(second, next);
         }
@@ -201,7 +201,7 @@ namespace MBG.Engine.Tests.Ecs
             {
                 int operation = random.Next(6);
                 if (model.Count == 0 || operation == 0)
-                    model.Add(world.CreateEntity(), (null, null));
+                    model.Add(world.Create(), (null, null));
                 else
                 {
                     var entity = model.Keys.ElementAt(random.Next(model.Count));
@@ -210,19 +210,19 @@ namespace MBG.Engine.Tests.Ecs
                     switch (operation)
                     {
                         case 1:
-                            Assert.True(world.DestroyEntity(entity));
+                            Assert.True(world.Destroy(entity));
                             model.Remove(entity);
                             break;
 
                         case 2:
                             if (state.Position is null) world.Add(entity, new Position { X = step });
-                            else world.Get<Position>(entity).X = step;
+                            else world.Write<Position>(entity).X = step;
                             model[entity] = (step, state.Velocity);
                             break;
 
                         case 3:
                             if (state.Velocity is null) world.Add(entity, new Velocity { Value = step });
-                            else world.Get<Velocity>(entity).Value = step;
+                            else world.Write<Velocity>(entity).Value = step;
                             model[entity] = (state.Position, step);
                             break;
 
@@ -258,8 +258,8 @@ namespace MBG.Engine.Tests.Ecs
                             Assert.Equal(expected.Position.HasValue, world.Has<Position>(entity));
                             Assert.Equal(expected.Velocity.HasValue, world.Has<Velocity>(entity));
 
-                            if (expected.Position is long p) Assert.Equal(p, world.Get<Position>(entity).X);
-                            if (expected.Velocity is int v) Assert.Equal(v, world.Get<Velocity>(entity).Value);
+                            if (expected.Position is long p) Assert.Equal(p, world.Read<Position>(entity).X);
+                            if (expected.Velocity is int v) Assert.Equal(v, world.Read<Velocity>(entity).Value);
                         }
                     }
                 }

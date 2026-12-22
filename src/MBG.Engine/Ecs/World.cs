@@ -50,9 +50,6 @@ namespace MBG.Engine.Ecs
 
         public EntityHandle Create() => Create(EmptyArchetype);
 
-        public EntityHandle CreateEntity() => Create();
-        public bool DestroyEntity(EntityHandle entity) => Destroy(entity);
-
         /// <summary>Creates an entity with zero-initialized components in the specified archetype.</summary>
         public EntityHandle Create(Archetype archetype)
         {
@@ -65,8 +62,19 @@ namespace MBG.Engine.Ecs
             _entities.EnsureCapacity(_entities.Count + 1);
 
             var entity = _entities.Create();
-            int row = chunk.Add(entity);
-            _entities.SetLocation(entity, new(chunk, row));
+            int row = -1;
+            try
+            {
+                row = chunk.Add(entity);
+                _entities.SetLocation(entity, new(chunk, row));
+            }
+            catch
+            {
+                if (row >= 0) chunk.RemoveAt(row);
+                _entities.SetLocation(entity, default);
+                _entities.Destroy(entity);
+                throw;
+            }
 
             return entity;
         }

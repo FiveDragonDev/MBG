@@ -7,6 +7,10 @@ constructor remains available and creates a World exposed by host.World.
 Clock owns time accumulation, Scheduler owns system invocation order, World owns
 state, and Scheduler owns the structural playback barrier and system-phase guards.
 
+Host owns system lifetimes. See [lifecycle and ownership](systems.md#session-ownership-and-lifecycle)
+for initialization, cleanup errors and registration rules. Each session requires its
+own scheduler and system instances.
+
 Contracts retain the existing Tick/Frame names:
 
 - `ITickSystem.Tick(in TickSystemContext context)`
@@ -25,7 +29,7 @@ are invisible until the end of that tick, then visible to the next tick and fram
 After zero or more ticks Host invokes frame systems once with a `FrameSystemContext`.
 The host currently has no pause setting; see [clock behavior](README.md).
 
-World rejects structural operations and Playback during both system phases,
+World rejects structural operations and Playback during initialization and both system phases,
 including calls through separately captured World references. Query leases remain
 an additional restriction. Systems must dispose manual enumerators and must not
 retain writable access or the command writer for use outside Tick. Frame receives
@@ -36,13 +40,14 @@ Tick exceptions discard pending commands and propagate; prior value writes and
 the clock step are not rolled back. Playback failure retains its already applied
 prefix under the CommandBuffer contract and skips the frame for that Update.
 Scheduler releases system-phase restrictions in finally and rejects recursive
-execution or registration during callbacks. Host rejects recursive Update.
+execution through the host. Registration closes at initialization; Host rejects
+reentrant Initialize, Update and Dispose.
 
 ## Deferred creation across ticks
 
-Each tick registration has a separate command buffer per world. The `CommandWriter`
+Each tick registration has a separate command buffer for the session's World. The `CommandWriter`
 allows recording only: systems cannot call Playback, Clear or Resolve through it.
-Keep a `DeferredEntity` ticket returned by `context.Commands.CreateEntity()` and use
+Keep a `DeferredEntity` ticket returned by `context.Commands.Create(...)` and use
 `context.CreatedEntities.TryResolve(ticket, out var entity)` during the next tick to obtain its
 handle. All tick systems share the previous playback's creation results, including
 results from other registrations. Check `context.World.IsAlive(entity)` separately.
@@ -79,7 +84,7 @@ using MBG.Engine.Timing.Sources;
 using MBG.Engine.Timing.Ticks;
 
 World world = new();
-EntityHandle entity = world.CreateEntity();
+EntityHandle entity = world.Create();
 world.Add(entity, new Position());
 world.Add(entity, new Velocity { X = Fixed64.One });
 
@@ -88,7 +93,8 @@ scheduler.AddTickSystem(new MovementSystem());
 PositionFrameSystem frame = new(entity);
 scheduler.AddFrameSystem(frame);
 ManualTimeSource source = new();
-SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
+using SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
+host.Initialize(); // Optional: the first Update also initializes all systems.
 
 source.Advance(TimeSpan.FromMilliseconds(20));
 host.Update(); // One 50-Hz tick, playback, then one frame.

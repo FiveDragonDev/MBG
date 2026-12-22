@@ -46,7 +46,7 @@ identical handles, so `IsAlive` cannot detect a handle passed from another world
 `EntityHandle.IsValid` only checks the handle's encoding; use `IsAlive` for liveness.
 
 `World` coordinates component cleanup, chunk row removal and entity locations with
-entity destruction. For entities with components, use `World.CreateEntity` and
-`World.DestroyEntity`; the standalone manager stores identity and lifetime data only.
+entity destruction. For entities with components, use `World.Create` and
+`World.Destroy`; the standalone manager stores identity and lifetime data only.
 
 Source: [entity storage](../../src/MBG.Engine/Ecs/Entities).

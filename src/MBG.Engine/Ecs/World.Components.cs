@@ -5,7 +5,7 @@ namespace MBG.Engine.Ecs
     public sealed partial class World
     {
         /// <summary>The reference is valid only until the next structural change.</summary>
-        public ref T GetRef<T>(EntityHandle entity) where T : unmanaged
+        public ref T Write<T>(EntityHandle entity) where T : unmanaged
         {
             var location = RequireLocation(entity);
             return ref location.Chunk!.GetRef<T>(location.Row);
@@ -17,7 +17,10 @@ namespace MBG.Engine.Ecs
             _components.TryGetId<T>(out int id) && location.Chunk!.Archetype.Signature.Contains(id);
 
         /// <summary>The reference is valid only until the next structural change.</summary>
-        public ref T Get<T>(EntityHandle entity) where T : unmanaged => ref GetRef<T>(entity);
+        public ref readonly T Read<T>(EntityHandle entity) where T : unmanaged => ref Write<T>(entity);
+
+        /// <summary>Replaces an existing component without changing structure. Missing components and dead handles throw.</summary>
+        public void Set<T>(EntityHandle entity, in T value) where T : unmanaged => Write<T>(entity) = value;
 
         /// <summary>Adds a component, registering its type if needed. Dead handles and duplicate components throw.</summary>
         public void Add<T>(EntityHandle entity, in T value) where T : unmanaged

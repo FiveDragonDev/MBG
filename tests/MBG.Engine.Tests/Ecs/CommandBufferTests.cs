@@ -25,17 +25,17 @@ namespace MBG.Engine.Tests.Ecs
             CommandBuffer first = new(world);
             CommandBuffer second = new(world);
 
-            var a = first.Writer.CreateEntity();
+            var a = first.Writer.Create();
             first.Writer.Add(a, new Small { Value = 9 });
 
-            var stale = second.Writer.CreateEntity();
+            var stale = second.Writer.Create();
             second.Clear();
 
-            var b = second.Writer.CreateEntity();
+            var b = second.Writer.Create();
             first.Playback();
             second.Playback();
 
-            Assert.Equal(9, world.Get<Small>(first.Resolve(a)).Value);
+            Assert.Equal(9, world.Read<Small>(first.Resolve(a)).Value);
 
             Assert.True(world.IsAlive(second.Resolve(b)));
             Assert.False(second.TryResolve(stale, out _));
@@ -51,7 +51,7 @@ namespace MBG.Engine.Tests.Ecs
             World world = new();
             CommandBuffer commands = new(world);
 
-            var deferred = commands.CreateEntity();
+            var deferred = commands.Create();
             Large value = new() { A = 10, B = 20, C = 30, D = 40 };
 
             commands.Add(deferred, new Small { Value = 7 });
@@ -66,11 +66,11 @@ namespace MBG.Engine.Tests.Ecs
             var entity = commands.Resolve(deferred);
 
             Assert.True(world.IsAlive(entity));
-            Assert.Equal(10, world.Get<Large>(entity).A);
-            Assert.Equal(20, world.Get<Large>(entity).B);
-            Assert.Equal(30, world.Get<Large>(entity).C);
-            Assert.Equal(40, world.Get<Large>(entity).D);
-            Assert.Equal(7, world.Get<Small>(entity).Value);
+            Assert.Equal(10, world.Read<Large>(entity).A);
+            Assert.Equal(20, world.Read<Large>(entity).B);
+            Assert.Equal(30, world.Read<Large>(entity).C);
+            Assert.Equal(40, world.Read<Large>(entity).D);
+            Assert.Equal(7, world.Read<Small>(entity).Value);
 
             Assert.Equal(0, commands.Count);
             commands.Playback();
@@ -82,17 +82,17 @@ namespace MBG.Engine.Tests.Ecs
         public void CommandsExecuteSequentiallyAndStaleDestroyDoesNotTouchReusedId()
         {
             World world = new();
-            var original = world.CreateEntity();
+            var original = world.Create();
             CommandBuffer commands = new(world);
 
             commands.Add(original, new Small { Value = 1 });
             commands.Remove<Small>(original);
             commands.Add(original, new Small { Value = 2 });
-            commands.DestroyEntity(original);
+            commands.Destroy(original);
 
-            var replacement = commands.CreateEntity();
+            var replacement = commands.Create();
             commands.Add(replacement, new Small { Value = 3 });
-            commands.DestroyEntity(original);
+            commands.Destroy(original);
             commands.Remove<Small>(original);
             commands.Remove<Large>(replacement);
 
@@ -103,7 +103,7 @@ namespace MBG.Engine.Tests.Ecs
             Assert.Equal(original.Id, entity.Id);
             Assert.Equal(original.Gen + 1, entity.Gen);
             Assert.False(world.IsAlive(original));
-            Assert.Equal(3, world.Get<Small>(entity).Value);
+            Assert.Equal(3, world.Read<Small>(entity).Value);
             Assert.Equal(1, world.EntityCount);
         }
 
@@ -112,17 +112,17 @@ namespace MBG.Engine.Tests.Ecs
         {
             World world = new();
             CommandBuffer commands = new(world);
-            var created = commands.CreateEntity();
+            var created = commands.Create();
 
             commands.Add(created, new Small { Value = 1 });
             commands.Add(created, new Small { Value = 2 });
 
-            var skipped = commands.CreateEntity();
+            var skipped = commands.Create();
             Assert.Throws<InvalidOperationException>(() => commands.Playback());
 
             var entity = commands.Resolve(created);
             Assert.False(commands.TryResolve(skipped, out _));
-            Assert.Equal(1, world.Get<Small>(entity).Value);
+            Assert.Equal(1, world.Read<Small>(entity).Value);
             Assert.Equal(0, commands.Count);
 
             commands.Playback();
@@ -141,10 +141,10 @@ namespace MBG.Engine.Tests.Ecs
             World world = new();
             CommandBuffer first = new(world);
             CommandBuffer second = new(world);
-            var ticket = first.CreateEntity();
+            var ticket = first.Create();
 
             Assert.Throws<ArgumentException>(() => first.Add(default(DeferredEntity), new Small()));
-            Assert.Throws<ArgumentException>(() => second.DestroyEntity(ticket));
+            Assert.Throws<ArgumentException>(() => second.Destroy(ticket));
             Assert.Throws<ArgumentException>(() => second.Remove<Small>(ticket));
 
             first.Clear();
@@ -154,13 +154,13 @@ namespace MBG.Engine.Tests.Ecs
             first.Playback();
             Assert.Equal(0, world.EntityCount);
 
-            var next = first.CreateEntity();
+            var next = first.Create();
             first.Playback();
             Assert.False(first.TryResolve(ticket, out _));
             Assert.True(first.TryResolve(next, out var entity));
 
-            Assert.Throws<ArgumentException>(() => first.DestroyEntity(next));
-            second.DestroyEntity(entity);
+            Assert.Throws<ArgumentException>(() => first.Destroy(next));
+            second.Destroy(entity);
             second.Playback();
             Assert.False(world.IsAlive(entity));
             Assert.Equal(entity, first.Resolve(next));
@@ -170,7 +170,7 @@ namespace MBG.Engine.Tests.Ecs
         public void RecordingDuringQueryIsAllowedButPlaybackPreservesBatchUntilQueryEnds()
         {
             World world = new();
-            world.CreateEntity();
+            world.Create();
             var query = QueryDescription.Create().Build();
             CommandBuffer commands = new(world);
 
@@ -194,7 +194,7 @@ namespace MBG.Engine.Tests.Ecs
             World world = new();
             CommandBuffer commands = new(world);
 
-            commands.DestroyEntity(default(EntityHandle));
+            commands.Destroy(default(EntityHandle));
             commands.Remove<Small>(default(EntityHandle));
             commands.Playback();
 
@@ -202,9 +202,9 @@ namespace MBG.Engine.Tests.Ecs
             Assert.Throws<InvalidOperationException>(() => commands.Playback());
             Assert.Equal(0, commands.Count);
 
-            var ticket = commands.CreateEntity();
-            commands.DestroyEntity(ticket);
-            commands.DestroyEntity(ticket);
+            var ticket = commands.Create();
+            commands.Destroy(ticket);
+            commands.Destroy(ticket);
             commands.Playback();
 
             Assert.False(world.IsAlive(commands.Resolve(ticket)));
@@ -221,7 +221,7 @@ namespace MBG.Engine.Tests.Ecs
             {
                 for (int i = 0; i < 1000; i++)
                 {
-                    var ticket = commands.CreateEntity();
+                    var ticket = commands.Create();
                     commands.Add(ticket, new Large { D = i });
                 }
 
@@ -231,7 +231,7 @@ namespace MBG.Engine.Tests.Ecs
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 1000; i++)
             {
-                var ticket = commands.CreateEntity();
+                var ticket = commands.Create();
                 commands.Add(ticket, new Large { D = i });
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -255,12 +255,12 @@ namespace MBG.Engine.Tests.Ecs
 
             for (int i = 0; i < tickets.Length; i++)
             {
-                tickets[i] = commands.CreateEntity();
+                tickets[i] = commands.Create();
                 commands.Add(tickets[i], new Large { D = i });
                 commands.Add(tickets[i], new Small { Value = (byte)i });
 
                 if (i % 3 == 0) commands.Remove<Small>(tickets[i]);
-                if (i % 4 == 0) commands.DestroyEntity(tickets[i]);
+                if (i % 4 == 0) commands.Destroy(tickets[i]);
             }
 
             commands.Playback();
@@ -281,7 +281,7 @@ namespace MBG.Engine.Tests.Ecs
                     Assert.Equal(entity, commands.Resolve(tickets[i]));
                     Assert.Equal(i % 3 != 0, world.Has<Small>(entity));
 
-                    if (i % 3 != 0) Assert.Equal((byte)i, world.Get<Small>(entity).Value);
+                    if (i % 3 != 0) Assert.Equal((byte)i, world.Read<Small>(entity).Value);
                 }
             }
 

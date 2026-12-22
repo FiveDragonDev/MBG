@@ -15,14 +15,14 @@ chosen by the caller. Recording and playback are single-threaded.
 
 ```csharp
 CommandBuffer commands = new(world);
-DeferredEntity pending = commands.CreateEntity();
-commands.Add(pending, new Position { X = 10 });
-commands.Add(pending, new Velocity { X = 2 });
+DeferredEntity pending = commands.Create(new Position { X = 10 }, new Velocity { X = 2 });
+commands.Set(pending, new Position { X = 20 });
 commands.Playback();
 EntityHandle entity = commands.Resolve(pending);
 ```
 
-DestroyEntity, Add<T> and Remove<T> accept either EntityHandle or DeferredEntity.
+`Destroy`, `Add<T>`, `Set<T>` and `Remove<T>` accept either EntityHandle or DeferredEntity.
+`Set` copies its value when recorded and replaces an existing component only on playback.
 Recording does not change World, even when a component type is new. Buffers keep
 their own unmanaged type descriptors and copy payload bytes at recording time.
 Descriptors are allocated once per type per buffer. Commands are struct records
@@ -47,6 +47,8 @@ buffer-local component type ID. The original exception is available as
 | Remove missing component or dead/stale/default handle | No-op |
 | Add existing component | InvalidOperationException during playback |
 | Add to dead/stale/default handle | InvalidOperationException during playback |
+| Set missing component or dead/stale/default handle | InvalidOperationException during playback |
+| Create with repeated component types | ArgumentException during recording; batch and results preserved |
 | Default, foreign or expired DeferredEntity as command target | ArgumentException during recording |
 | Resolve before Create has executed | InvalidOperationException; TryResolve returns false |
 | Create followed by Destroy | Resolve returns the created, now dead handle |
@@ -77,28 +79,40 @@ the packed entity handle does not encode a world ID.
 
 ```csharp
 World world = new(chunkCapacity: 256);
-EntityHandle entity = world.CreateEntity();
-world.Add(entity, new Position { X = 10 });
-ref Position position = ref world.Get<Position>(entity);
+EntityHandle entity = world.Create(new Position { X = 10 }, new Velocity { X = 2 });
+ref Position position = ref world.Write<Position>(entity);
 position.X += 5;
 bool present = world.Has<Position>(entity);
+world.Set(entity, new Position { X = 30 });
+ref readonly Position current = ref world.Read<Position>(entity);
 world.Remove<Position>(entity);
-world.DestroyEntity(entity);
+world.Destroy(entity);
 ```
 
-Components must be unmanaged. `Add<T>` registers T on first use; explicit
-`RegisterComponent<T>` is also available. `Has`, `Get` and `Remove` do not register
-types. `Create`, `Destroy` and `GetRef` remain available as equivalent APIs.
+Components must be unmanaged. `Add<T>` and typed `Create` register types on first use;
+explicit `RegisterComponent<T>` is also available. `Has`, `Read`, `Write`, `Set` and
+`Remove` do not register types. `CreateEntity`, `DestroyEntity`, `Get` and World-level
+`GetRef` aliases have been removed.
 `Create(Archetype)` creates zero-initialized components and rejects foreign archetypes.
+
+`World`, `CommandBuffer` and `CommandWriter` support `Create()` and typed `Create`
+with one, two or three components. World returns EntityHandle; commands return a
+DeferredEntity owned by the current batch. Creation appends directly to the final
+archetype, without intermediate empty rows or Add migrations. Values are snapshotted
+before storage changes, including arguments passed by reference from existing storage.
+Repeated types throw ArgumentException before registration or recording. Structural
+access is checked before immediate creation. Failed initialization removes the new
+row and entity; prepared metadata and empty chunks may remain cached.
 
 | Operation | Dead/invalid handle | Missing component | Existing component |
 | --- | --- | --- | --- |
 | IsAlive | false | — | — |
 | Has | false | false | true |
-| Get / GetRef | InvalidOperationException | InvalidOperationException | writable ref |
+| Read / Write | InvalidOperationException | InvalidOperationException | readonly / writable ref |
+| Set | InvalidOperationException | InvalidOperationException | replace value, no migration |
 | Add | InvalidOperationException | migrate and add | InvalidOperationException |
 | Remove | false | false | migrate and return true |
-| Destroy / DestroyEntity | false | — | destroy entity and return true |
+| Destroy | false | — | destroy entity and return true |
 
 Entities without components are alive and occupy rows in the empty archetype.
 Removing the last component returns the entity to that archetype. Migration does
@@ -131,7 +145,7 @@ Remove, Create, Destroy or Clear. Archetype component sets remain immutable.
 `world.ReadOnly` exposes `EntityCount`, `IsAlive`, `Has<T>`, `ref readonly Read<T>`
 and read-only queries. It is a live view, not a snapshot. `world.Access` returns
 `SystemWorld`, exposing `EntityCount`, `IsAlive`, `Has<T>`, `ref readonly Read<T>`,
-`ref Write<T>` and writable queries, but no structural operations. Neither facade
+`ref Write<T>`, `Set<T>` and writable queries, but no structural operations. Neither facade
 exposes the owning World, EntityManager, Chunk, mutable entity handles or arrays.
 There are no implicit conversions exposing the owning World. Create, Destroy,
 Add, Remove and Playback are not available through these views.
