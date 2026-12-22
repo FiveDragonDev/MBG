@@ -79,7 +79,7 @@ namespace MBG.Engine.Tests.Runtime
             scheduler.AddFrameSystem(frame);
 
             ManualTimeSource source = new();
-            SimulationHost host = new(world, new SimulationPolice(), TickRate.Default, source, scheduler);
+            SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
 
             source.Advance(TimeSpan.FromMilliseconds(milliseconds));
             host.Update();
@@ -140,7 +140,7 @@ namespace MBG.Engine.Tests.Runtime
             scheduler.AddFrameSystem(observer);
             
             ManualTimeSource source = new();
-            SimulationHost host = new(world, new SimulationPolice(), TickRate.Default, source, scheduler);
+            SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
             
             source.Advance(TimeSpan.FromMilliseconds(40));
             
@@ -199,7 +199,7 @@ namespace MBG.Engine.Tests.Runtime
             scheduler.AddTickSystem(system);
 
             ManualTimeSource source = new();
-            SimulationHost host = new(world, new SimulationPolice(), TickRate.Default, source, scheduler);
+            SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
             source.Advance(TimeSpan.FromMilliseconds(20));
             
             Assert.Throws<ArithmeticException>(() => host.Update());

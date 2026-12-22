@@ -85,7 +85,7 @@ scheduler.AddTickSystem(new MovementSystem(moving));
 PositionFrameSystem frame = new(entity);
 scheduler.AddFrameSystem(frame);
 ManualTimeSource source = new();
-SimulationHost host = new(world, new SimulationPolice(), TickRate.Default, source, scheduler);
+SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
 
 source.Advance(TimeSpan.FromMilliseconds(20));
 host.Update(); // One 50-Hz tick, playback, then one frame.

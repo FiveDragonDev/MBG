@@ -1,12 +1,12 @@
 # MBG.Engine: Simulation Loop
 
+[Documentation index](../README.md) | [System integration example](systems.md)
+
 [Source layout and dependency boundaries](structure.md): where engine code lives
 and how ECS, command playback and execution coordination fit together.
 
 [ECS system integration](ecs-systems.md): current system contracts, World access,
 end-of-tick command playback and a complete movement/frame example.
-
-[Documentation index](../README.md) | [System integration example](systems.md)
 
 [Entity lifetimes](entities.md): entity creation, destruction, generations and iteration.
 
@@ -23,11 +23,9 @@ The engine separates fixed-step state updates from frame updates. One `Simulatio
 | `TickRate` | Defines tick frequency and fixed step |
 | `TickContext` | Describes current simulation time |
 | `ClockSnapshot` | Immutable clock value passed to frame systems |
-| `SimulationPolice` | Stores execution settings |
+| `SimulationPolicy` | Stores execution settings |
 | `SimulationHost` | Advances the clock and invokes the scheduler |
 | `IScheduler` | Controls system phases, calls and structural playback |
-
-`SimulationPolice` is the exact name in the current API.
 
 ## Update sequence
 

@@ -13,17 +13,17 @@ namespace MBG.Engine.Runtime
         public IClock Clock => _clock;
         public TickRate Rate => _clock.Rate;
 
-        private readonly SimulationPolice _police;
+        private readonly SimulationPolicy _police;
 
         private readonly SimulationClock _clock;
         private readonly IScheduler _scheduler;
 
         private bool _updating;
 
-        public SimulationHost(SimulationPolice police, TickRate rate, ITimeSource source, IScheduler scheduler) :
+        public SimulationHost(SimulationPolicy police, TickRate rate, ITimeSource source, IScheduler scheduler) :
             this(new World(), police, rate, source, scheduler) { }
 
-        public SimulationHost(World world, SimulationPolice police, TickRate rate, ITimeSource source, IScheduler scheduler)
+        public SimulationHost(World world, SimulationPolicy police, TickRate rate, ITimeSource source, IScheduler scheduler)
         {
             ArgumentNullException.ThrowIfNull(world);
             ArgumentNullException.ThrowIfNull(police);

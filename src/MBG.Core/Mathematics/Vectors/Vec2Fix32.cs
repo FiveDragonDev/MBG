@@ -1,5 +1,6 @@
 ﻿using MBG.Core.Mathematics.Angles;
 using MBG.Core.Mathematics.FixedPoint;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -432,7 +433,7 @@ namespace MBG.Core.Mathematics.Vectors
 
         #region Parsing / Formatting
 
-        public override string ToString() => $"({X}, {Y})";
+        public override string ToString() => $"({X.ToString("G", CultureInfo.InvariantCulture)}, {Y.ToString("G", CultureInfo.InvariantCulture)})";
 
         #endregion
     }
