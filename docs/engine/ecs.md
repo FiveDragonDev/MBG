@@ -137,27 +137,43 @@ There are no implicit conversions exposing the owning World. Create, Destroy,
 Add, Remove and Playback are not available through these views.
 Missing components and dead handles cause Read/Write to throw InvalidOperationException.
 
-Register filter types before building a query. Prepare it once and retain it:
+Build an immutable, world-independent description without registering components.
+It can be stored in a static readonly field and shared by systems and worlds:
 
 ```csharp
-world.RegisterComponent<Position>();
-world.RegisterComponent<Velocity>();
-Query moving = world.CreateQueryBuilder()
+QueryDescription moving = QueryDescription.Create()
     .WithAll<Position>()
     .WithAll<Velocity>()
+    .Without<Disabled>()
     .Build();
 ```
 
 `Without<T>()` excludes archetypes containing T. Repeated filters are idempotent;
-All and None containing the same type produces an empty result. A query with no
+their order does not matter. WithAll and Without containing the same type causes
+Build to throw InvalidOperationException naming that type. A query with no
 filters visits all occupied chunks, including the empty-component archetype.
-Queries belong to one World and reject use through another World's facades.
 Build snapshots the builder's filters; later builder changes do not affect it.
+Descriptions have value equality by required/excluded type sets. They hold no world,
+registry, local IDs or compiled cache. The old world-bound Query/QueryBuilder API
+has been replaced by QueryDescription.Create().
 
-Queries cache matching archetypes and inspect newly created archetypes on the next
+Each World owns a compiled cache shared by equivalent descriptions and both access
+facades. Compilation resolves that world's component IDs: an unregistered required
+type means no matches; an unregistered excluded type excludes nothing. Registration
+invalidates compiled filters lazily, so later registration/Add is visible on the next
+iteration, including through a retained enumerable. Querying never registers types.
+Worlds may register the same types in different orders.
+
+Compiled queries cache matching archetypes and inspect newly created archetypes on the next
 iteration. Existing archetypes' current chunk lists are traversed each time, so
 new chunks and migrations are visible without rebuilding the query. Filters are
 evaluated per archetype, never per entity. Empty chunks are skipped.
+
+`access.Query<Position>()`, `access.Query<Position, Velocity>()` and
+`access.Query<Position, Velocity, Acceleration>()` are required-component shortcuts.
+ReadOnlyWorld provides the same overloads with read-only chunks. They use static
+descriptions and the same world-local cache as explicit QueryDescription filters.
+Cache entries live for the lifetime of their World; static descriptions do not retain it.
 
 Read-only chunk views expose `ReadOnlySpan<T> Read<T>()`; writable views expose
 `Span<T> Write<T>()` and `ReadOnlySpan<T> Read<T>()`. Both expose read-only Entities,
@@ -190,19 +206,12 @@ public struct Velocity { public float X; public float Y; }
 
 public sealed class MovementSystem
 {
-    private readonly Query _moving;
-
-    public MovementSystem(World world)
-    {
-        world.RegisterComponent<Position>();
-        world.RegisterComponent<Velocity>();
-        _moving = world.CreateQueryBuilder()
-            .WithAll<Position>().WithAll<Velocity>().Build();
-    }
+    private static readonly QueryDescription Moving = QueryDescription.Create()
+        .WithAll<Position>().WithAll<Velocity>().Build();
 
     public void Update(SystemWorld access, float deltaTime)
     {
-        foreach (var chunk in access.Query(_moving))
+        foreach (var chunk in access.Query(Moving))
         {
             var positions = chunk.Write<Position>();
             var velocities = chunk.Read<Velocity>();

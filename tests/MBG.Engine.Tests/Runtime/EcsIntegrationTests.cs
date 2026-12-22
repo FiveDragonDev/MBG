@@ -40,7 +40,7 @@ namespace MBG.Engine.Tests.Runtime
             }
         }
 
-        private sealed class ReadOnlyFrame(World owner, Query query, EntityHandle entity) : IFrameSystem
+        private sealed class ReadOnlyFrame(World owner, EntityHandle entity) : IFrameSystem
         {
             public int Calls;
 
@@ -54,7 +54,7 @@ namespace MBG.Engine.Tests.Runtime
                 ref readonly Value value = ref view.Read<Value>(entity);
                 Assert.Equal(7, value.Number);
 
-                ReadOnlyQueryEnumerable rows = view.Query(query);
+                ReadOnlyQueryEnumerable rows = view.Query<Value>();
                 int sum = 0;
                 foreach (var chunk in rows)
                 {
@@ -77,11 +77,10 @@ namespace MBG.Engine.Tests.Runtime
             World world = new();
             var entity = world.CreateEntity();
             world.Add(entity, new Value { Number = 1 });
-            var query = world.CreateQueryBuilder().WithAll<Value>().Build();
             SequentialScheduler scheduler = new();
             scheduler.AddTickSystem(new System((view, writer, _) =>
             {
-                foreach (var chunk in view.Query(query)) chunk.Write<Value>()[0].Number = 7;
+                foreach (var chunk in view.Query<Value>()) chunk.Write<Value>()[0].Number = 7;
                 var ticket = writer.CreateEntity();
                 writer.Add(ticket, new Value { Number = 11 });
             }));
@@ -90,7 +89,7 @@ namespace MBG.Engine.Tests.Runtime
                 Assert.Equal(1, view.EntityCount);
                 Assert.Equal(7, view.Read<Value>(entity).Number);
             }));
-            ReadOnlyFrame frame = new(world, query, entity);
+            ReadOnlyFrame frame = new(world, entity);
             scheduler.AddFrameSystem(frame);
 
             scheduler.RunTick(world, default);
@@ -101,7 +100,7 @@ namespace MBG.Engine.Tests.Runtime
 
             Assert.Equal(typeof(ReadOnlyWorld), typeof(FrameSystemContext).GetProperty("World")!.PropertyType);
             Assert.Null(typeof(FrameSystemContext).GetProperty("Commands"));
-            Assert.Equal(typeof(ReadOnlyQueryEnumerable), typeof(ReadOnlyWorld).GetMethod("Query")!.ReturnType);
+            Assert.Equal(typeof(ReadOnlyQueryEnumerable), typeof(ReadOnlyWorld).GetMethod("Query", [typeof(QueryDescription)])!.ReturnType);
         }
 
         [Fact]
@@ -231,7 +230,7 @@ namespace MBG.Engine.Tests.Runtime
         public void ExternalQueryRejectsUpdateBeforeClockChanges()
         {
             World world = new();
-            var query = world.CreateQueryBuilder().Build();
+            var query = QueryDescription.Create().Build();
             SequentialScheduler scheduler = new();
 
             int ticks = 0;

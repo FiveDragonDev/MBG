@@ -14,7 +14,7 @@ namespace MBG.Engine.Ecs.Queries.Iteration
             }
         }
 
-        private readonly Query _query;
+        private readonly CompiledQuery _query;
 
         internal readonly WorldExecution Execution;
         internal readonly long Lease;
@@ -23,7 +23,7 @@ namespace MBG.Engine.Ecs.Queries.Iteration
         private int _chunk;
         private Chunk? _current;
 
-        internal QueryCursor(Query query)
+        internal QueryCursor(CompiledQuery query)
         {
             query.Refresh();
             _query = query;

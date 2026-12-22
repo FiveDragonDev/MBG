@@ -49,9 +49,12 @@ namespace MBG.Engine.Ecs.Components
         }
 
         /// <summary>Looks up a component without registering it.</summary>
-        public bool TryGetId<T>(out int componentTypeId) where T : unmanaged
+        public bool TryGetId<T>(out int componentTypeId) where T : unmanaged =>
+            TryGetId(typeof(T), out componentTypeId);
+
+        internal bool TryGetId(Type type, out int componentTypeId)
         {
-            bool found = _byType.TryGetValue(typeof(T), out var info);
+            bool found = _byType.TryGetValue(type, out var info);
             componentTypeId = found ? info!.ComponentTypeId : 0;
             return found;
         }

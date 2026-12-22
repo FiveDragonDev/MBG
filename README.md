@@ -23,6 +23,10 @@ Systems implement `Tick(in TickSystemContext context)` or
 `Frame(in FrameSystemContext context)`. Tick uses `context.World` (`SystemWorld`)
 for explicit `Read<T>`/`Write<T>` access and `context.Commands` for deferred structural
 changes. Frame receives only `ReadOnlyWorld`. See the system integration guide below.
+Systems query chunks with `context.World.Query<Position, Velocity>()` or a reusable
+static `QueryDescription` built with `QueryDescription.Create().WithAll<T>().Build()`.
+Descriptions need neither a World nor prior component registration; each World owns
+the compiled cache, shared by equivalent filters and read-only/writable views.
 
 Run the numeric benchmarks separately:
 

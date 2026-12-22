@@ -26,7 +26,7 @@ namespace MBG.Engine.Tests.Runtime
         }
         private struct Marker;
 
-        private sealed class MovementSystem(Query query) : ITickSystem
+        private sealed class MovementSystem : ITickSystem
         {
             public int Ticks;
 
@@ -34,7 +34,7 @@ namespace MBG.Engine.Tests.Runtime
             {
                 Ticks++;
             
-                foreach (var chunk in context.World.Query(query))
+                foreach (var chunk in context.World.Query<Position, Velocity>())
                 {
                     var positions = chunk.Write<Position>();
                     var velocities = chunk.Read<Velocity>();
@@ -70,8 +70,7 @@ namespace MBG.Engine.Tests.Runtime
             world.Add(entity, new Position());
             world.Add(entity, new Velocity { X = Fixed64.One });
 
-            var query = world.CreateQueryBuilder().WithAll<Position>().WithAll<Velocity>().Build();
-            MovementSystem movement = new(query);
+            MovementSystem movement = new();
             PositionFrameSystem frame = new(entity);
             SequentialScheduler scheduler = new();
 

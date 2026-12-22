@@ -1,4 +1,5 @@
 using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Queries;
 using MBG.Engine.Ecs.Commands;
 using MBG.Engine.Ecs.Commands.Deferred;
 using MBG.Engine.Ecs.Entities;
@@ -170,7 +171,7 @@ namespace MBG.Engine.Tests.Ecs
         {
             World world = new();
             world.CreateEntity();
-            var query = world.CreateQueryBuilder().Build();
+            var query = QueryDescription.Create().Build();
             CommandBuffer commands = new(world);
 
             foreach (var chunk in world.ReadOnly.Query(query))
@@ -248,7 +249,7 @@ namespace MBG.Engine.Tests.Ecs
             world.RegisterComponent<Small>();
             world.RegisterComponent<Large>();
 
-            var query = world.CreateQueryBuilder().Build();
+            var query = QueryDescription.Create().Build();
             CommandBuffer commands = new(world);
             DeferredEntity[] tickets = new DeferredEntity[40];
 

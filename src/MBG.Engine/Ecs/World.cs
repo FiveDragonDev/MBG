@@ -20,6 +20,7 @@ namespace MBG.Engine.Ecs
         private readonly EntityManager _entities;
         private readonly ComponentRegistry _components = new();
         private readonly ArchetypeRegistry _archetypes;
+        private readonly Dictionary<QueryDescription, CompiledQuery> _queries = [];
 
         private readonly int _chunkCapacity;
 
@@ -90,7 +91,16 @@ namespace MBG.Engine.Ecs
             while (_entities.Count > 0) Destroy(_entities.Entities[^1]);
         }
 
-        public QueryBuilder CreateQueryBuilder() => new(this, _components, _archetypes, Execution);
+        internal CompiledQuery GetQuery(QueryDescription description)
+        {
+            ArgumentNullException.ThrowIfNull(description);
+            if (_queries.TryGetValue(description, out var query)) return query;
+
+            query = new(_components, _archetypes, Execution, description);
+            _queries.Add(description, query);
+            
+            return query;
+        }
 
         private EntityLocation RequireLocation(EntityHandle entity)
         {

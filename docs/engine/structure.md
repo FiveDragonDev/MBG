@@ -21,8 +21,8 @@ src/MBG.Engine/
     Storage/                   Chunks and typed component columns
     Execution/                 System-phase and query-lease coordination
     Queries/
-      Query.cs                 Filters and matching-archetype cache
-      QueryBuilder.cs          Filter construction
+      QueryDescription.cs      Immutable type filters, builder and generic shortcuts
+      CompiledQuery.cs         Internal world-local IDs and matching-archetype cache
       Iteration/               Shared cursor and read/write enumerables
       Chunks/                  Read-only and writable query chunk views
     Commands/
@@ -45,8 +45,10 @@ src/MBG.Engine/
 - `WorldExecution` owns structural-access checks and active query leases.
   Scheduler, host and command playback use the same guard. Query cursors and
   chunk views depend on this guard rather than calling back into `World`.
-- `QueryBuilder` receives registries explicitly; `Query` retains the archetype
-  registry for cache refresh. Its world reference is only an ownership identity.
+- `QueryDescription` holds only component types and has set-based value equality.
+  `World` interns equivalent descriptions into its own `CompiledQuery` cache.
+  Compiled queries retain registries, recompile after component registration and
+  scan new archetypes lazily. Static descriptions never retain a World.
 - Component metadata creates storage. Typed command execution belongs to
   `ComponentCommandRegistry`, local to each command buffer; component metadata
   does not depend on world mutation or command playback.

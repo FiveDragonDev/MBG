@@ -10,20 +10,15 @@ namespace MBG.Engine.Ecs.Queries.Iteration
 
             private QueryCursor _cursor;
 
-            internal Enumerator(Query query) => _cursor = new(query);
+            internal Enumerator(CompiledQuery query) => _cursor = new(query);
 
             public bool MoveNext() => _cursor.MoveNext();
             public readonly void Dispose() => _cursor.Dispose();
         }
 
-        private readonly Query _query;
+        private readonly CompiledQuery _query;
 
-        internal WritableQueryEnumerable(World world, Query query)
-        {
-            ArgumentNullException.ThrowIfNull(query);
-            query.ValidateOwner(world);
-            _query = query;
-        }
+        internal WritableQueryEnumerable(CompiledQuery query) => _query = query;
 
         public Enumerator GetEnumerator() => new(_query);
     }

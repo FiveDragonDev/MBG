@@ -82,11 +82,9 @@ World world = new();
 EntityHandle entity = world.CreateEntity();
 world.Add(entity, new Position());
 world.Add(entity, new Velocity { X = Fixed64.One });
-Query moving = world.CreateQueryBuilder()
-    .WithAll<Position>().WithAll<Velocity>().Build();
 
 SequentialScheduler scheduler = new();
-scheduler.AddTickSystem(new MovementSystem(moving));
+scheduler.AddTickSystem(new MovementSystem());
 PositionFrameSystem frame = new(entity);
 scheduler.AddFrameSystem(frame);
 ManualTimeSource source = new();
@@ -100,11 +98,11 @@ if (frame.RenderPosition != TickRate.Default.DeltaTime)
 public struct Position { public Fixed64 X; }
 public struct Velocity { public Fixed64 X; }
 
-public sealed class MovementSystem(Query moving) : ITickSystem
+public sealed class MovementSystem : ITickSystem
 {
     public void Tick(in TickSystemContext context)
     {
-        foreach (var chunk in context.World.Query(moving))
+        foreach (var chunk in context.World.Query<Position, Velocity>())
         {
             var positions = chunk.Write<Position>();
             var velocities = chunk.Read<Velocity>();

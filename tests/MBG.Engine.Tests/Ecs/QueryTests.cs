@@ -23,14 +23,10 @@ namespace MBG.Engine.Tests.Ecs
         {
             World world = new(chunkCapacity: 2);
 
-            world.RegisterComponent<Position>();
-            world.RegisterComponent<Velocity>();
-            world.RegisterComponent<Frozen>();
-
             return world;
         }
 
-        private static HashSet<EntityHandle> Collect(ReadOnlyWorld world, Query query)
+        private static HashSet<EntityHandle> Collect(ReadOnlyWorld world, QueryDescription query)
         {
             HashSet<EntityHandle> result = [];
             foreach (var chunk in world.Query(query))
@@ -43,9 +39,9 @@ namespace MBG.Engine.Tests.Ecs
         {
             var world = CreateWorld();
 
-            var all = world.CreateQueryBuilder().WithAll<Position>().Build();
-            var moving = world.CreateQueryBuilder().WithAll<Position>().WithAll<Velocity>().Without<Frozen>().Build();
-            var none = world.CreateQueryBuilder().Without<Position>().Build();
+            var all = QueryDescription.Create().WithAll<Position>().Build();
+            var moving = QueryDescription.Create().WithAll<Position>().WithAll<Velocity>().Without<Frozen>().Build();
+            var none = QueryDescription.Create().Without<Position>().Build();
 
             HashSet<EntityHandle> positions = [];
             HashSet<EntityHandle> expectedMoving = [];
@@ -93,30 +89,31 @@ namespace MBG.Engine.Tests.Ecs
         }
 
         [Fact]
-        public void EmptyAndContradictoryQueriesHaveDefinedResults()
+        public void EmptyQueryMatchesAllAndContradictionFailsBuild()
         {
             var world = CreateWorld();
-            var everything = world.CreateQueryBuilder().Build();
+            var everything = QueryDescription.Create().Build();
             Assert.Empty(Collect(world.ReadOnly, everything));
 
             var empty = world.CreateEntity();
             Assert.Equal(new[] { empty }, Collect(world.ReadOnly, everything));
 
-            var missing = world.CreateQueryBuilder().WithAll<Position>().Build();
+            var missing = QueryDescription.Create().WithAll<Position>().Build();
             Assert.Empty(Collect(world.ReadOnly, missing));
 
             world.Add(empty, new Position());
-            var contradiction = world.CreateQueryBuilder().WithAll<Position>().Without<Position>().Build();
-
-            Assert.Empty(Collect(world.ReadOnly, contradiction));
-            Assert.Throws<InvalidOperationException>(() => world.CreateQueryBuilder().WithAll<long>());
+            var builder = QueryDescription.Create().WithAll<Position>().Without<Position>();
+            var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+            Assert.Contains(nameof(Position), error.Message);
+            Assert.Contains("WithAll", error.Message);
+            Assert.Contains("Without", error.Message);
         }
 
         [Fact]
         public void PreparedQuerySeesNewArchetypesChunksAndMigrations()
         {
             var world = CreateWorld();
-            var builder = world.CreateQueryBuilder().WithAll<Position>();
+            var builder = QueryDescription.Create().WithAll<Position>();
             var query = builder.Build();
 
             builder.Without<Velocity>(); // Must not mutate query.
@@ -173,7 +170,7 @@ namespace MBG.Engine.Tests.Ecs
             Assert.True(read.IsAlive(entity));
             Assert.True(read.Has<Position>(entity));
 
-            var query = world.CreateQueryBuilder().WithAll<Position>().WithAll<Velocity>().Build();
+            var query = QueryDescription.Create().WithAll<Position>().WithAll<Velocity>().Build();
             foreach (var chunk in access.Query(query))
             {
                 var positions = chunk.Write<Position>();
@@ -226,7 +223,7 @@ namespace MBG.Engine.Tests.Ecs
         {
             var world = CreateWorld();
             var entity = world.CreateEntity();
-            var query = world.CreateQueryBuilder().Build();
+            var query = QueryDescription.Create().Build();
 
             foreach (var chunk in world.ReadOnly.Query(query))
             {
@@ -257,7 +254,7 @@ namespace MBG.Engine.Tests.Ecs
             var world = CreateWorld();
             world.CreateEntity();
 
-            var query = world.CreateQueryBuilder().Build();
+            var query = QueryDescription.Create().Build();
             var first = world.ReadOnly.Query(query).GetEnumerator();
 
             Assert.True(first.MoveNext());
@@ -283,13 +280,124 @@ namespace MBG.Engine.Tests.Ecs
         }
 
         [Fact]
-        public void ForeignQueriesAreRejectedAndRepeatedWarmIterationDoesNotAllocate()
+        public void LateRequiredAndExcludedTypesRefreshRetainedEnumerable()
+        {
+            var description = QueryDescription.Create().WithAll<Position>().Without<Frozen>().Build();
+            World world = new();
+            var rows = world.ReadOnly.Query(description);
+            var entity = world.Create();
+            Assert.Empty(Collect(world.ReadOnly, description));
+            // Querying must not register either filter type.
+            Assert.Equal(1, world.RegisterComponent<Velocity>());
+            world.Add(entity, new Position());
+            int count = 0;
+            foreach (var chunk in rows) count += chunk.Count;
+            Assert.Equal(1, count);
+            world.RegisterComponent<Frozen>();
+            Assert.Contains(entity, Collect(world.ReadOnly, description));
+            world.Add(entity, new Frozen());
+            foreach (var chunk in rows) Assert.Fail("Excluded component must remove the match.");
+            world.Remove<Frozen>(entity);
+            Assert.Contains(entity, Collect(world.ReadOnly, description));
+        }
+
+        [Fact]
+        public void UnregisteredExcludedTypeDoesNotExcludeAnything()
+        {
+            World world = new();
+            var description = QueryDescription.Create().Without<Frozen>().Build();
+            var entity = world.Create();
+            Assert.Contains(entity, Collect(world.ReadOnly, description));
+            world.Add(entity, new Frozen());
+            Assert.Empty(Collect(world.ReadOnly, description));
+            var other = world.Create();
+            Assert.Equal(new[] { other }, Collect(world.ReadOnly, description));
+        }
+
+        [Fact]
+        public void DescriptionWorksAcrossDifferentRegistryOrders()
+        {
+            var description = QueryDescription.Create().WithAll<Position>().Without<Frozen>().Build();
+            World first = new(), second = new();
+            first.RegisterComponent<Position>();
+            first.RegisterComponent<Frozen>();
+            second.RegisterComponent<Frozen>();
+            second.RegisterComponent<Position>();
+            foreach (var world in new[] { first, second })
+            {
+                var match = world.Create();
+                world.Add(match, new Position());
+                var excluded = world.Create();
+                world.Add(excluded, new Frozen());
+                Assert.Equal(new[] { match }, Collect(world.ReadOnly, description));
+                world.Add(excluded, new Position());
+                Assert.Equal(new[] { match }, Collect(world.ReadOnly, description));
+            }
+            Assert.NotSame(first.GetQuery(description), second.GetQuery(description));
+        }
+
+        [Fact]
+        public void SnapshotsAndEquivalentDescriptionsShareOnlyWorldLocalCache()
+        {
+            var builder = QueryDescription.Create().WithAll<Position>();
+            var snapshot = builder.Build();
+            builder.WithAll<Velocity>().Without<Frozen>();
+            var changed = builder.Build();
+            var equivalent = QueryDescription.Create().Without<Frozen>().Without<Frozen>()
+                .WithAll<Velocity>().WithAll<Position>().WithAll<Position>().Build();
+            Assert.NotEqual(snapshot, changed);
+            Assert.Equal(changed, equivalent);
+            Assert.Equal(changed.GetHashCode(), equivalent.GetHashCode());
+            World world = new();
+            Assert.Same(world.GetQuery(changed), world.GetQuery(equivalent));
+            Assert.NotSame(world.GetQuery(snapshot), world.GetQuery(changed));
+            Assert.Equal(snapshot, QueryDescription.Create().WithAll<Position>().Build());
+            var entity = world.Create();
+            world.Add(entity, new Position());
+            Assert.Contains(entity, Collect(world.ReadOnly, snapshot));
+            Assert.Empty(Collect(world.ReadOnly, changed));
+        }
+
+        [Fact]
+        public void GenericQueriesShareCacheAndWarmTraversalDoesNotAllocate()
+        {
+            World world = new();
+            var entity = world.Create();
+            world.Add(entity, new Position());
+            world.Add(entity, new Velocity());
+            world.Add(entity, new Frozen());
+            var one = QueryDescription.Create().WithAll<Position>().Build();
+            var two = QueryDescription.Create().WithAll<Velocity>().WithAll<Position>().Build();
+            var three = QueryDescription.Create().WithAll<Frozen>().WithAll<Velocity>().WithAll<Position>().Build();
+            Assert.Same(world.GetQuery(one), world.GetQuery(RequiredQuery<Position>.Description));
+            Assert.Same(world.GetQuery(two), world.GetQuery(RequiredQuery<Position, Velocity>.Description));
+            Assert.Same(world.GetQuery(three), world.GetQuery(RequiredQuery<Position, Velocity, Frozen>.Description));
+            int Traverse()
+            {
+                int count = 0;
+                foreach (var chunk in world.Access.Query<Position>()) count += chunk.Count;
+                foreach (var chunk in world.Access.Query<Position, Velocity>()) count += chunk.Count;
+                foreach (var chunk in world.Access.Query<Position, Velocity, Frozen>()) count += chunk.Count;
+                foreach (var chunk in world.ReadOnly.Query<Position>()) count += chunk.Count;
+                foreach (var chunk in world.ReadOnly.Query<Position, Velocity>()) count += chunk.Count;
+                foreach (var chunk in world.ReadOnly.Query<Position, Velocity, Frozen>()) count += chunk.Count;
+                foreach (var chunk in world.ReadOnly.Query(two)) count += chunk.Count;
+                return count;
+            }
+            for (int i = 0; i < 1000; i++) Traverse();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int count = 0;
+            for (int i = 0; i < 1000; i++) count += Traverse();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(7000, count);
+            Assert.Equal(0L, allocated);
+        }
+
+        [Fact]
+        public void RepeatedWarmIterationDoesNotAllocate()
         {
             var world = CreateWorld();
-            var query = world.CreateQueryBuilder().Build();
-            var other = CreateWorld();
-            Assert.Throws<ArgumentException>(() => other.ReadOnly.Query(query));
-            Assert.Throws<ArgumentException>(() => other.Access.Query(query));
+            var query = QueryDescription.Create().Build();
 
             world.CreateEntity();
             for (int i = 0; i < 1000; i++)
