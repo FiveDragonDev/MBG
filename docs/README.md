@@ -4,6 +4,10 @@
 
 ## Structure and dependencies
 
+For a first session, start with the [runnable ECS example](engine/ecs-systems.md#complete-example),
+then read [system lifecycle](engine/systems.md) and [World access](engine/ecs.md).
+For API upgrades, see [migration](engine/migration.md).
+
 - [Projects and dependencies](architecture/README.md) — assembly references, external packages, engine call chain.
 
 ## Numeric types

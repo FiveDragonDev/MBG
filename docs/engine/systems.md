@@ -2,10 +2,11 @@
 
 [Engine](README.md) | [Documentation index](../README.md) | [Complete ECS example](ecs-systems.md)
 
-`SequentialScheduler` is the supplied single-threaded implementation of
-`IScheduler`. Register tick systems with `AddTickSystem` and frame systems with
-`AddFrameSystem`. Each list executes in registration order. An object implementing
-both interfaces must be registered in both lists to receive both callbacks.
+Use the session builder for normal setup: `AddSystem` registers every phase a
+system implements. It uses `SequentialScheduler`, the supplied single-threaded
+implementation of `IScheduler`, which executes each phase in registration order.
+For manual scheduler setup, use `AddTickSystem` and `AddFrameSystem`; register a
+dual-phase object in both lists to receive both callbacks.
 
 ## Building a session
 

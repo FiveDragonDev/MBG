@@ -12,6 +12,8 @@ end-of-tick command playback and a complete movement/frame example.
 
 [ECS world](ecs.md): components, queries, access views and deferred commands.
 
+[API migration](migration.md): replacement names and access lifetimes.
+
 The engine separates fixed-step state updates from frame updates. One `SimulationHost.Update()` call is a frame and can execute zero, one, or multiple ticks.
 
 ## Components
@@ -34,7 +36,7 @@ The engine separates fixed-step state updates from frame updates. One `Simulatio
 1. The host checks lifecycle/reentrancy and structural access, initializes all systems if needed, then calls `AdvanceClamped(MaxTicksPerFrame)`.
 2. The clock reads the time source and accumulates the positive delta above the highest accepted reading.
 3. Complete ticks are extracted arithmetically; the remainder is retained and the total queue is capped.
-4. The host calls `TryStep` until the queue is empty, passing each context to internal `RunTick`. The scheduler is bound to this session's World and runs all tick systems, then plays back their command buffers.
+4. The host calls `TryStep` until the queue is empty, passing each `TickTime` to internal `RunTick`. The scheduler creates a `TickSystemContext` for each tick system, runs all tick callbacks, then plays back their command buffers.
 5. The host captures `GetSnapshot()` and calls internal `RunFrame(snapshot)` once, even when no tick ran.
 
 The scheduler defines phase order; the host tracks distinct owned instances in
@@ -46,9 +48,9 @@ first-registration order for [initialization and disposal](systems.md#session-ow
 
 | TickTime field | Meaning |
 | --- | --- |
-| `Tick` | Completed tick count; the first completed tick is 1 |
+| `Tick` | Consumed step count; first step is 1, including a step whose callback later fails |
 | `DeltaTime` | Fixed step in seconds, `Fixed64` |
-| `Elapsed` | `Tick * DeltaTime`, completed simulation time |
+| `Elapsed` | `Tick * DeltaTime`, consumed simulation time; not a successful-callback counter |
 
 `FrameTime` contains `FrameDeltaTime` (real accepted seconds, `Fixed64`),
 `InterpolationAlpha` (fractional remainder / fixed step, `Fixed64`) and
@@ -126,6 +128,9 @@ step already consumed by `TryStep` and component changes are not rolled back; th
 remaining queue participates in the next update's budget. Frame systems are not
 called after a tick failure.
 
+A frame callback failure skips the remaining frame systems. It does not roll back
+completed ticks or playback. See [system failure behavior](ecs-systems.md).
+
 ## Timing precision
 
 `Fixed64.FromTimeSpan` converts durations to Q32.32 seconds using integer arithmetic truncated toward zero. Within the representable range, conversion error is less than one least significant bit (`2^-32` seconds). At 50 Hz, a 20 ms interval and `TickRate.DeltaTime` have identical `Raw = 85 899 345`: advancing the source by this interval creates one new tick.
@@ -141,7 +146,7 @@ When using `SimulationClock` directly, call `Advance` or `AdvanceClamped`, then 
 | `_lastReal` | Highest accepted time-source reading | In the constructor and successful advancement above the mark |
 | `_accumulator` | Time remainder in `Fixed64` | In advancement: wide integer quotient/remainder calculation |
 | `_pendingTicks` | Allocated but unexecuted steps | In `Advance`, limit clamping, and `TryStep` |
-| `_tick` | Completed step count | Only on successful `TryStep` |
+| `_tick` | Consumed step count | Only on successful `TryStep` |
 
 `Advance()` and `AdvanceClamped()` return the number of **newly** allocated steps, not total queue length. `TryStep()` neither reads time nor changes the accumulator remainder. Each tick has distinct `Tick` and `Elapsed` values. A successful `TryStep` consumes a step before systems execute, so `Tick` includes a step whose system subsequently throws.
 

@@ -7,6 +7,27 @@ views, `MBG.Engine.Ecs.Entities` for handles, `MBG.Engine.Ecs.Queries` for queri
 `MBG.Engine.Ecs.Commands` for command buffers, and
 `MBG.Engine.Ecs.Commands.Deferred` for deferred tickets.
 
+The short storage/command snippets below use the float-based `Position` and
+`Velocity` declarations in the MovementSystem example at the end of this page.
+For fixed-point components use explicit factories such as `Fixed64.FromInt64(10)`.
+
+`World` owns entity lifetimes, component registration and archetype storage. It is
+single-threaded. Handles and component IDs are world-local; a handle does not encode
+a world ID, so passing a foreign handle cannot reliably be detected.
+
+## Choosing an access API
+
+| Task | API |
+| --- | --- |
+| Populate or restructure the world outside system callbacks | `World.Create`, `Add`, `Remove`, `Destroy` |
+| Read or update existing values in Tick | `context.World.Read<T>`, `Write<T>`, `Set<T>` |
+| Visit matching components | `context.World.Query<T>()` or `Query(description)` |
+| Request changes during Tick | `context.Commands`; playback follows all tick callbacks |
+| Read state in Frame | `context.World` (`ReadOnlyWorld`) |
+
+`Set` replaces an existing value and is not structural. `CommandWriter.Set` defers
+that replacement until playback, whereas `SystemWorld.Set` applies it immediately.
+
 ## Deferred structural commands
 
 `MBG.Engine.Ecs.Commands.CommandBuffer` binds to a World at construction. Independent
@@ -71,10 +92,6 @@ discards commands and results and invalidates tickets. Both operations preserve
 allocated capacities for reuse. Discarding a completed buffer never destroys its
 previously created entities.
 
-`MBG.Engine.Ecs.World` owns its entity manager, component registry and archetype
-registry. It is single-threaded. Handles and component IDs are world-local;
-the packed entity handle does not encode a world ID.
-
 ## Public operations
 
 ```csharp
@@ -123,6 +140,9 @@ not change the handle, generation or entity count.
 Chunks use fixed-capacity managed SoA arrays. Every occupied row has a handle and
 one value in each component column. Only World coordinates structural changes;
 chunk insertion, removal and column-copy methods are internal.
+Raw `Chunk.GetRef` is internal as well: use `World.Read`/`Write` or query views.
+Public archetypes, chunk metadata and entity locations are low-level diagnostics;
+application systems should query through their context instead.
 
 Migration prepares the destination archetype and chunk before touching source
 data. It appends a destination row, copies common components by type ID and writes
@@ -194,8 +214,11 @@ Read-only chunk views expose `ReadOnlySpan<T> Read<T>()`; writable views expose
 Count and Has<T>. Column spans cover occupied rows only. Missing columns throw.
 
 Use foreach, or dispose manually obtained enumerators with using/finally.
-An active enumerator blocks structural changes, including registration, through
-World. Nested enumerators have independent leases. Foreach releases its lease
+An enumerator acquires its lease in `GetEnumerator`, before the first `MoveNext`,
+and holds it until `Dispose`, even after `MoveNext` returns false. It blocks
+structural changes, including registration, through World. Do not copy active
+enumerators: copies share a lease, so disposing either invalidates both.
+Nested enumerators have independent leases. Foreach releases its lease
 on completion, break and exceptions. Repeated traversal of a warmed-up query
 does not allocate; query preparation, cache growth and increased concurrent
 iteration depth may allocate.

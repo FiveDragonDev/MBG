@@ -13,35 +13,40 @@ dotnet restore MBG.slnx
 dotnet build MBG.slnx -c Release --no-restore
 dotnet test MBG.slnx -c Release --no-build
 dotnet run --project examples/MBG.Demo -c Release
+dotnet run --project examples/MBG.Demo -c Release --no-build -- --smoke 120
 ```
 
 `MBG.Demo` runs a continuous producer/consumer ECS simulation with a frame verifier;
-press Ctrl+C to stop. `MBG.App` is an empty application entry point, and `MBG.Game`
+press Ctrl+C to stop. `--smoke N` runs N deterministic frames with a manual time
+source and one tick per frame, checks counts and producer/consumer totals, and
+prints `SMOKE PASS` on success (nonzero exit on failure).
+`MBG.App` is an empty application entry point, and `MBG.Game`
 currently contains no gameplay implementation.
-
-Systems implement `Tick(in TickSystemContext context)` or
-`Frame(in FrameSystemContext context)`. Tick uses `context.World` (`SystemWorld`)
-for explicit `Read<T>`/`Write<T>` access and `context.Commands` for deferred structural
-changes. Frame receives only `ReadOnlyWorld`. See the system integration guide below.
-Both interfaces inherit `IGameSystem : IDisposable`, with optional default-empty
-Initialize/Dispose callbacks. One host owns one set of system instances and one World;
-use `using var host = SimulationHost.CreateBuilder().WithTickRate(50).AddSystem(system).Build()`.
-The builder creates a World and a running time source by default; use `WithWorld`,
-`WithTimeSource` and `WithPolicy` to supply your own. Initialize explicitly or let the first
-Update do it. Disposal releases systems, not the World or injected external services.
-See [lifecycle and ownership](docs/engine/systems.md#session-ownership-and-lifecycle).
-Tick time exposes `Tick`, fixed `DeltaTime` and `Elapsed`. Frame time exposes real
-`FrameDeltaTime`, `InterpolationAlpha` and the current `SimulationTime`.
-Systems query chunks with `context.World.Query<Position, Velocity>()` or a reusable
-static `QueryDescription` built with `QueryDescription.Create().WithAll<T>().Build()`.
-Descriptions need neither a World nor prior component registration; each World owns
-the compiled cache, shared by equivalent filters and read-only/writable views.
 
 Run the numeric benchmarks separately:
 
 ```sh
 dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
 ```
+
+## How the engine fits together
+
+- **World** stores entities and unmanaged components. Use `Create` to populate it
+  before running systems.
+- **Tick systems** implement `ITickSystem`. They read and write component values
+  through `context.World` and record deferred changes through `context.Commands`.
+  All tick callbacks run before their commands are played back.
+- **Frame systems** implement `IFrameSystem`. They receive a live read-only World
+  view and timing data for presentation. Each host update runs zero or more fixed
+  ticks, followed by one frame phase if tick execution and playback succeed.
+- **SimulationHost** owns system initialization and disposal. Its builder supplies
+  a World, a running clock source, 50 ticks per second and a five-tick update budget
+  by default. Call `Update()` from your application loop; dispose the host with `using`.
+
+Start with the [complete runnable example](docs/engine/ecs-systems.md#complete-example).
+Then read [system ownership](docs/engine/systems.md#session-ownership-and-lifecycle),
+[queries and access](docs/engine/ecs.md#access-and-queries), and
+[tick budgets and dropped time](docs/engine/README.md#workload-limits).
 
 ## Documentation
 
@@ -54,5 +59,5 @@ dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
 | [Timing and scheduling](docs/engine/README.md) | Clock state, update order, scheduler |
 | [ECS world](docs/engine/ecs.md) | Components, queries, storage, deferred commands |
 | [System integration](docs/engine/ecs-systems.md) | Tick/frame contracts, playback, runnable example |
+| [API migration](docs/engine/migration.md) | Old names, current replacements and lifetime rules |
 
-Projects target platform: `net11.0`. Solution: `MBG.slnx`.

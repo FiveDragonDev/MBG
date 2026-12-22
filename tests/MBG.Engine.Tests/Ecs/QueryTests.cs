@@ -192,6 +192,7 @@ namespace MBG.Engine.Tests.Ecs
         [Fact]
         public void PublicFacadesDoNotExposeStructuralOperationsOrMutableStorage()
         {
+            Assert.Null(typeof(MBG.Engine.Ecs.Storage.Chunk).GetMethod("GetRef"));
             foreach (var type in new[] { typeof(ReadOnlyWorld), typeof(SystemWorld) })
             {
                 Assert.Empty(type.GetFields());

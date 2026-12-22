@@ -2,16 +2,16 @@
 
 [Engine](README.md) | [ECS world](ecs.md) | [Systems and interpolation](systems.md)
 
-SimulationHost accepts World as the first constructor argument. The original
-constructor remains available and creates a World exposed by host.World.
-Clock owns time accumulation, Scheduler owns system invocation order, World owns
-state, and Scheduler owns the structural playback barrier and system-phase guards.
+Build a session with `SimulationHost.CreateBuilder()`: supply a World with
+`WithWorld(world)` or let the builder create one, available through `host.World`.
+The clock accumulates time, World stores state, and the scheduler invokes systems
+and plays back commands. Low-level constructors support explicit scheduler wiring.
 
 Host owns system lifetimes. See [lifecycle and ownership](systems.md#session-ownership-and-lifecycle)
 for initialization, cleanup errors and registration rules. Each session requires its
 own scheduler and system instances.
 
-Contracts retain the existing Tick/Frame names:
+Systems implement these callbacks:
 
 - `ITickSystem.Tick(in TickSystemContext context)`
 - `IFrameSystem.Frame(in FrameSystemContext context)`
@@ -42,6 +42,11 @@ prefix under the CommandBuffer contract and skips the frame for that Update.
 Scheduler releases system-phase restrictions in finally and rejects recursive
 execution through the host. Registration closes at initialization; Host rejects
 reentrant Initialize, Update and Dispose.
+
+If a frame callback throws, later frame systems are skipped and the exception
+propagates. Completed ticks, playback and earlier frame-side effects remain applied.
+Unlike initialization failure, a Tick, playback or Frame failure does not permanently
+fail the host: a later `Update()` may run again.
 
 ## Deferred creation across ticks
 
@@ -84,9 +89,7 @@ using MBG.Engine.Timing.Sources;
 using MBG.Engine.Timing.Ticks;
 
 World world = new();
-EntityHandle entity = world.Create();
-world.Add(entity, new Position());
-world.Add(entity, new Velocity { X = Fixed64.One });
+EntityHandle entity = world.Create(new Position(), new Velocity { X = Fixed64.One });
 
 PositionFrameSystem frame = new(entity);
 ManualTimeSource source = new();
@@ -101,7 +104,7 @@ host.Initialize(); // Optional: the first Update also initializes all systems.
 
 source.Advance(TimeSpan.FromMilliseconds(20));
 host.Update(); // One 50-Hz tick, playback, then one frame.
-if (frame.RenderPosition != TickRate.Default.DeltaTime)
+if (frame.RenderPosition != host.Rate.DeltaTime)
     throw new InvalidOperationException("Movement was not observed by the frame system.");
 
 public struct Position { public Fixed64 X; }
@@ -130,3 +133,36 @@ public sealed class PositionFrameSystem(EntityHandle entity) : IFrameSystem
     }
 }
 ```
+
+## Deferred creation in a system
+
+With the `Position` and `Velocity` types above, register this system with
+`AddSystem(new SpawnSystem())`. The first tick records creation; the next tick
+resolves it, even when both ticks run in the same Update:
+
+```csharp
+public sealed class SpawnSystem : ITickSystem
+{
+    private DeferredEntity _pending;
+    private bool _requested;
+    public EntityHandle Spawned { get; private set; }
+
+    public void Tick(in TickSystemContext context)
+    {
+        if (!_requested)
+        {
+            _pending = context.Commands.Create(
+                new Position(), new Velocity { X = Fixed64.One });
+            _requested = true;
+        }
+        else if (context.CreatedEntities.TryResolve(_pending, out var entity) &&
+                 context.World.IsAlive(entity))
+        {
+            Spawned = entity;
+        }
+    }
+}
+```
+
+Keep the resolved handle rather than the resolver. A failed tick can discard the
+creation request; applications that need retries must define their own retry policy.

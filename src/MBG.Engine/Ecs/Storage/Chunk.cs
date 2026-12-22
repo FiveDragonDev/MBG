@@ -40,7 +40,7 @@ namespace MBG.Engine.Ecs.Storage
         }
 
         /// <summary>The reference is valid only until the next structural change.</summary>
-        public ref T GetRef<T>(int row) where T : unmanaged
+        internal ref T GetRef<T>(int row) where T : unmanaged
         {
             ValidateRow(row);
             

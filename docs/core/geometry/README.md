@@ -46,8 +46,8 @@ using MBG.Core.Geometry;
 using MBG.Core.Mathematics.Vectors;
 
 var box = AABB2.FromCorners(
-    min: Vec2Fix32.FromInt32(2, -1),
-    max: Vec2Fix32.FromInt32(4, 1));
+    a: Vec2Fix32.FromInt32(2, -1),
+    b: Vec2Fix32.FromInt32(4, 1));
 
 var ray = Ray2.FromOriginDirection(
     origin: Vec2Fix32.Zero,

@@ -15,7 +15,9 @@ A fixed-point value equals `Raw / 2^FractionalBits`.
 | Range | −32768 to 32768 − 2⁻¹⁶ | −2147483648 to 2147483648 − 2⁻³² |
 | `One.Raw` | 65536 | 4294967296 |
 
-`Raw` is signed; `Bits` is the unsigned representation of the same bits. `FromRaw(1)` creates the smallest positive step, not one.
+`Raw` is the signed scaled integer. Neither type exposes a `Bits` property;
+use `unchecked((uint)value.Raw)` or `unchecked((ulong)value.Raw)` when an unsigned
+view of those bits is needed. `FromRaw(1)` creates the smallest positive step, not one.
 
 ## Construction and conversions
 
@@ -33,10 +35,17 @@ int whole = Fixed32.FromDouble(-1.75).ToInt32(); // -1
 ```
 
 - `ToInt32()` / `ToInt64()` truncate toward zero.
+- `IntegerPart` uses an arithmetic right shift and rounds down: for −1.75 it is −2,
+  while `ToInt32()` is −1. `FractionBits` exposes the low representation bits,
+  not a signed fractional value; use `FixedMath.Fraction` for the latter.
 - Widening `Fixed32` to `Fixed64` preserves the represented value.
-- Narrowing `Fixed64` to `Fixed32` discards low fractional bits without range checks.
+- Narrowing `Fixed64` to `Fixed32` discards low fractional bits by arithmetic shift
+  (rounding down), then narrows without range checks.
 - Integer factories use unchecked shifts; validate the input range.
-- `FromDoubleSaturating` clamps a `double` input to the type's range.
+- `FromSingle` and `FromDouble` reject NaN/infinity with `ArgumentOutOfRangeException`
+  and out-of-range values with `OverflowException`; accepted values truncate toward zero.
+- `FromDoubleSaturating` clamps to the type's range, maps infinities to the respective
+  bounds, and maps NaN to zero.
 
 ## Arithmetic and overflow
 
@@ -50,6 +59,11 @@ Do not use ordinary operators to detect overflow. Use explicit checked methods:
 | Division | `DivideChecked(a, b)` |
 
 Both types provide these methods. An unrepresentable result throws `OverflowException`; division by zero is invalid.
+
+The fixed-point `+`, `-`, and `*` operators wrap on overflow; fixed-point division
+also narrows without range checks. A surrounding `checked(...)` expression does not
+replace the explicit checked methods. Overloads with a `float` multiplier or divisor
+instead saturate finite results and reject non-finite operands; division by zero throws.
 
 `Fixed32` multiplication shifts the full product by 16 bits and returns `Fixed32`. `Fixed32 / Fixed32` scales the numerator before integer division.
 
@@ -111,7 +125,7 @@ No square root is required. For arbitrary extreme coordinates, prefer `Circle.Co
 - `Truncate` divides `Raw` by the scale, then multiplies back; −1.25 becomes −1.
 - `Round` rounds midpoints away from zero: −1.5 → −2, 1.5 → 2.
 - `Ceiling` and `Round` saturate at `MaxValue` if the upper integer is unrepresentable.
-- `Abs(MinValue)` overflows: the positive magnitude does not fit in the type.
+- `Abs(MinValue)` throws `OverflowException`: the positive magnitude does not fit in the type.
 - `Lerp` computes the difference in a wide type (`long` / `Int128`), does not clamp `t`, and does not check final-result overflow.
 
 Internal `SqrtRaw(UInt128)` estimates the root using `Math.Sqrt((double)value)`, then corrects it with integer comparisons until `r² ≤ value < (r + 1)²`. Floating point supplies the estimate; the final integer root is verified exactly. `Sqrt(Fixed64)` passes `Raw << 32` to this algorithm, retaining Q32.32 result scaling. `Sqrt64Fast` omits this correction.

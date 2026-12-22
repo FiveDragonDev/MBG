@@ -12,6 +12,7 @@ and query views/enumerables use `MBG.Engine.Ecs.Queries.Chunks` and
 src/MBG.Engine/
   Ecs/
     World.cs                   World construction, registration and entity lifetimes
+    World.Creation.cs          Typed creation directly into the final archetype
     World.Components.cs        Component access, addition and removal
     World.Migration.cs         Migration preparation, rollback and commit
     Access/                    ReadOnlyWorld and SystemWorld views
