@@ -30,8 +30,8 @@ The engine separates fixed-step state updates from frame updates. One `Simulatio
 ## Update sequence
 
 1. The host rejects recursive updates and checks structural access, then calls `AdvanceClamped(MaxTicksPerFrame)`.
-2. The clock reads the time source and accumulates the positive delta from the previous reading.
-3. Complete ticks are extracted from the accumulator; the remainder is retained.
+2. The clock reads the time source and accumulates the positive delta above the highest accepted reading.
+3. Complete ticks are extracted arithmetically; the remainder is retained and the total queue is capped.
 4. The host calls `TryStep` until the queue is empty, passing the world and each context to `RunTick`. The sequential scheduler runs all tick systems, then plays back their command buffers.
 5. The host captures `GetSnapshot()` and calls `RunFrame(World, snapshot)` once, even when no tick ran.
 
@@ -50,6 +50,13 @@ The `IScheduler` implementation defines system order. The host has no system lis
 
 `TickRate.DeltaTimeAsDouble` contains `1.0 / TicksPerSecond`. Fixed-point `DeltaTime` is quantized and can differ.
 
+The clock rejects invalid rates, including `default(TickRate)`, with
+`ArgumentOutOfRangeException`. `Elapsed` multiplies the raw fixed-point duration
+by the tick count using `Int128`, so counts at or above `2^31` are supported when
+the final result fits Q32.32. An unrepresentable result throws `OverflowException`
+with an elapsed-time diagnostic. `TryStep` checks the next context before committing
+the step; a range error leaves the tick counter and pending queue unchanged.
+
 For visual interpolation, the application stores previous and current states and uses `clock.Current.Alpha` as the blend factor. The host does not store states automatically.
 
 ## Time sources
@@ -57,25 +64,44 @@ For visual interpolation, the application stores previous and current states and
 - `StopwatchTimeSource` provides real-time measurement. Call `Start()` after construction; the constructor does not start the stopwatch.
 - `ManualTimeSource` supports setting `Elapsed` or calling `Advance(TimeSpan)` for controlled-time scenarios.
 
-The clock captures the initial `Elapsed` at construction. Zero and negative deltas produce no new ticks; advance the source monotonically during normal execution.
+The clock captures the initial `Elapsed` at construction and maintains a **high-water
+mark**. Readings at or below that mark produce no new ticks and do not lower the
+mark or change the fractional remainder. Only time above the mark is accumulated.
+This applies equally to manual backward adjustments and `StopwatchTimeSource.Reset()`:
+after a reset, accumulation resumes only after the source passes the old mark.
+Construct a new clock/host to start a new timeline immediately. Previously queued
+steps can still run while the source is below the mark.
 
 ## Workload limits
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
-| `MaxTicksPerFrame` | `5` | Limits new ticks retained after advancement |
+| `MaxTicksPerFrame` | `5` | Limits total queued steps executed per host update |
 
-`AdvanceClamped` drops excess **new** ticks. Their time is excluded from
+`AdvanceClamped` caps the **total** pending queue, including steps left after a
+failed update. Existing steps consume the budget first; lowering the limit also
+drops existing steps above the new limit. Excess whole ticks are discarded,
+while the fractional remainder is preserved. Their time is excluded from
 `TickContext.Elapsed`. Supply a strictly positive limit: the property setter does
 not validate it, but `AdvanceClamped` throws `ArgumentOutOfRangeException` for zero
 or negative values before advancing time.
 
-`IsSimulationPaused`, `TimeScale` and `DropExcessTicks` are commented out in the
-current source and are not public settings. The host advances the clock on every
+The host advances the clock on every
 update. Skipping host updates while a time source continues running causes the
 next update to include that elapsed interval and apply the tick limit.
 
-The limit reduces system calls, but `Advance()` still iterates over all accumulated complete steps. It does not guarantee constant processing time for large time jumps.
+Both advancement methods use a constant number of integer operations, independent
+of missed tick count. Source subtraction, conversion to Q32.32 raw units, and
+quotient/remainder calculation use `Int128`, supporting the full `TimeSpan` source
+range without intermediate duration overflow. `Advance()` throws `OverflowException`
+if its new count exceeds `Int32.MaxValue` or queue addition exceeds `UInt64.MaxValue`;
+its state and high-water mark remain unchanged, allowing retry with `AdvanceClamped`.
+Clamped advancement limits the wide count before narrowing it.
+
+The host captures the budget at the start of advancement. If a system throws, the
+step already consumed by `TryStep` and component changes are not rolled back; the
+remaining queue participates in the next update's budget. Frame systems are not
+called after a tick failure.
 
 ## Timing precision
 
@@ -83,18 +109,18 @@ The limit reduces system calls, but `Advance()` still iterates over all accumula
 
 Each source delta is converted separately, so truncation errors can accumulate across repeated advances. Account for step quantization and accumulator remainder in checks.
 
-When using `SimulationClock` directly, call `Advance` or `AdvanceClamped`, then consume available steps through `TryStep`. `AdvanceClamped` does not clear previously queued ticks.
+When using `SimulationClock` directly, call `Advance` or `AdvanceClamped`, then consume available steps through `TryStep`. `AdvanceClamped` retains previous queued ticks only within the total limit, even when the source has not advanced.
 
 ## SimulationClock state internals
 
 | Field | Contents | Updated |
 | --- | --- | --- |
-| `_lastReal` | Last time-source reading | In the constructor and every `Advance`, even for nonpositive deltas |
-| `_accumulator` | Time remainder in `Fixed64` | In `Advance`: add delta and subtract complete steps |
+| `_lastReal` | Highest accepted time-source reading | In the constructor and successful advancement above the mark |
+| `_accumulator` | Time remainder in `Fixed64` | In advancement: wide integer quotient/remainder calculation |
 | `_pendingTicks` | Allocated but unexecuted steps | In `Advance`, limit clamping, and `TryStep` |
 | `_tick` | Completed step count | Only on successful `TryStep` |
 
-`Advance()` returns the number of **newly** allocated steps, not total queue length. `TryStep()` neither reads time nor changes the accumulator remainder. All ticks consumed after one `Advance` therefore share `Alpha` but have distinct `Tick` and `Elapsed` values.
+`Advance()` and `AdvanceClamped()` return the number of **newly** allocated steps, not total queue length. `TryStep()` neither reads time nor changes the accumulator remainder. All ticks consumed after one advancement therefore share `Alpha` but have distinct `Tick` and `Elapsed` values. A successful `TryStep` consumes a step before systems execute, so `Tick` includes a step whose system subsequently throws.
 
 Each `Current` access constructs a new `TickContext` from `_tick`, the step, and the remainder. Reading `Current` does not advance the simulation.
 

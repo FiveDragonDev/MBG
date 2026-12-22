@@ -150,32 +150,40 @@ namespace MBG.Engine.Tests.Runtime
 
             Assert.True(observer.FrameMarker);
         }
-/*
-        [Fact]
-        public void PauseRunsOnlyFrameAndFrameContractContainsNoWritableAccess()
-        {
-            var method = typeof(IFrameSystem).GetMethod("Frame")!;
-            Assert.Equal(2, method.GetParameters().Length);
-            
-            Assert.Equal(typeof(ReadOnlyWorld), method.GetParameters()[0].ParameterType);
-            Assert.Equal(typeof(ClockSnapshot).MakeByRefType(), method.GetParameters()[1].ParameterType);
 
+        [Theory]
+        [InlineData(5, 0, 4)]
+        [InlineData(5, 10, 5)]
+        [InlineData(2, 0, 2)]
+        [InlineData(2, 10, 2)]
+        public void FailedUpdatePendingTicksShareNextFrameBudget(int nextLimit, int seconds, int expected)
+        {
             World world = new();
             var entity = world.CreateEntity();
             world.Add(entity, new Position());
-            
-            PositionFrameSystem frame = new(entity);
             SequentialScheduler scheduler = new();
-            scheduler.AddFrameSystem(frame);
-            
+            scheduler.AddTickSystem(new Producer(entity, world));
+            FailingSystem failing = new();
+            scheduler.AddTickSystem(failing);
             ManualTimeSource source = new();
-            SimulationHost host = new(world, new SimulationPolice { IsSimulationPaused = true }, TickRate.Default, source, scheduler);
-            
-            source.Advance(TimeSpan.FromSeconds(1));
+            SimulationPolicy policy = new();
+            SimulationHost host = new(world, policy, new TickRate(2), source, scheduler);
+            source.Advance(TimeSpan.FromSeconds(2.75));
+
+            Assert.Throws<ArithmeticException>(host.Update);
+            Assert.Equal(1UL, host.Clock.Current.Tick);
+            Assert.Equal(Fixed64.One, world.Get<Position>(entity).X);
+
+            failing.Fail = false;
+            policy.MaxTicksPerFrame = nextLimit;
+            source.Advance(TimeSpan.FromSeconds(seconds));
             host.Update();
-            Assert.Equal(1, frame.Frames);
-            Assert.Equal(0UL, host.Clock.Current.Tick);
-        }*/
+            Assert.Equal((ulong)(1 + expected), host.Clock.Current.Tick);
+            Assert.Equal(Fixed64.FromInt64(1 + expected), world.Get<Position>(entity).X);
+            Assert.Equal(Fixed64.Half, host.Clock.Current.Alpha);
+            host.Update();
+            Assert.Equal((ulong)(1 + expected), host.Clock.Current.Tick);
+        }
 
         private sealed class FailingSystem : ITickSystem
         {

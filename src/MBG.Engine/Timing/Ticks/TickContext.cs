@@ -15,7 +15,11 @@ namespace MBG.Engine.Timing.Ticks
             Tick = tick;
             DeltaTime = deltaTime;
             Alpha = alpha;
-            Elapsed = deltaTime * Fixed64.FromUInt64(tick);
+
+            Int128 elapsedRaw = (Int128)deltaTime.Raw * tick;
+            if (elapsedRaw < long.MinValue || elapsedRaw > long.MaxValue)
+                throw new OverflowException("TickContext.Elapsed is outside the Fixed64 (Q32.32 seconds) range.");
+            Elapsed = Fixed64.FromRaw((long)elapsedRaw);
         }
     }
 }

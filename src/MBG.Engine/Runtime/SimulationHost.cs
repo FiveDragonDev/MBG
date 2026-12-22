@@ -13,30 +13,30 @@ namespace MBG.Engine.Runtime
         public IClock Clock => _clock;
         public TickRate Rate => _clock.Rate;
 
-        private readonly SimulationPolicy _police;
+        private readonly SimulationPolicy _policy;
 
         private readonly SimulationClock _clock;
         private readonly IScheduler _scheduler;
 
         private bool _updating;
 
-        public SimulationHost(SimulationPolicy police, TickRate rate, ITimeSource source, IScheduler scheduler) :
-            this(new World(), police, rate, source, scheduler) { }
+        public SimulationHost(SimulationPolicy policy, TickRate rate, ITimeSource source, IScheduler scheduler) :
+            this(new World(), policy, rate, source, scheduler) { }
 
-        public SimulationHost(World world, SimulationPolicy police, TickRate rate, ITimeSource source, IScheduler scheduler)
+        public SimulationHost(World world, SimulationPolicy policy, TickRate rate, ITimeSource source, IScheduler scheduler)
         {
             ArgumentNullException.ThrowIfNull(world);
-            ArgumentNullException.ThrowIfNull(police);
+            ArgumentNullException.ThrowIfNull(policy);
             ArgumentNullException.ThrowIfNull(source);
             ArgumentNullException.ThrowIfNull(scheduler);
 
             World = world;
-            _police = police;
+            _policy = policy;
             _clock = new(rate, source);
             _scheduler = scheduler;
         }
 
-        /// <summary>Advances the simulation when active, then runs frame systems.</summary>
+        /// <summary>Advances the simulation within the frame budget, then runs frame systems.</summary>
         public void Update()
         {
             if (_updating) throw new InvalidOperationException("SimulationHost.Update cannot be reentered.");
@@ -45,13 +45,10 @@ namespace MBG.Engine.Runtime
 
             try
             {
-                // if (!_police.IsSimulationPaused)
-                {
-                    _clock.AdvanceClamped(_police.MaxTicksPerFrame);
+                _clock.AdvanceClamped(_policy.MaxTicksPerFrame);
 
-                    while (_clock.TryStep(out var ctx))
-                        _scheduler.RunTick(World, ctx);
-                }
+                while (_clock.TryStep(out var ctx))
+                    _scheduler.RunTick(World, ctx);
 
                 var snapshot = _clock.GetSnapshot();
                 _scheduler.RunFrame(World, snapshot);

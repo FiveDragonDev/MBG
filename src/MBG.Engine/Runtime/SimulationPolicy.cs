@@ -1,13 +1,8 @@
-﻿using MBG.Core.Mathematics.FixedPoint;
-
-namespace MBG.Engine.Runtime
+﻿namespace MBG.Engine.Runtime
 {
-    /// <summary>Controls pausing and the amount of simulation work allowed per frame.</summary>
+    /// <summary>Limits total simulation steps per update, including previously queued steps.</summary>
     public sealed class SimulationPolicy
     {
-        // public Fixed64 TimeScale { get; set; } = Fixed64.One;
-        // public bool IsSimulationPaused { get; set; }
         public int MaxTicksPerFrame { get; set; } = 5;
-        // public bool DropExcessTicks { get; set; } = true;
     }
 }

@@ -31,6 +31,8 @@ namespace MBG.Engine.Timing.Ticks
         public SimulationClock(TickRate rate, ITimeSource source)
         {
             ArgumentNullException.ThrowIfNull(source);
+            if (rate.TicksPerSecond <= 0 || rate.DeltaTime.Raw <= 0)
+                throw new ArgumentOutOfRangeException(nameof(rate), "Tick rate must have a positive frequency and duration.");
 
             _rate = rate;
             _source = source;
@@ -39,27 +41,7 @@ namespace MBG.Engine.Timing.Ticks
 
         public ClockSnapshot GetSnapshot() => new(Current);
 
-        public int Advance()
-        {
-            var now = _source.Elapsed;
-            var realDelta = now - _lastReal;
-            _lastReal = now;
-
-            if (realDelta <= TimeSpan.Zero) return 0;
-
-            _accumulator += Fixed64.FromTimeSpan(realDelta);
-
-            int count = 0;
-            while (_accumulator >= _rate.DeltaTime)
-            {
-                _accumulator -= _rate.DeltaTime;
-                count++;
-            }
-
-            _pendingTicks += (ulong)count;
-            
-            return count;
-        }
+        public int Advance() => AdvanceCore(null);
 
         public bool TryStep(out TickContext context)
         {
@@ -69,9 +51,10 @@ namespace MBG.Engine.Timing.Ticks
                 return false;
             }
 
+            ulong next = checked(_tick + 1);
+            context = new(next, _rate.DeltaTime, Alpha);
             _pendingTicks--;
-            _tick++;
-            context = new(_tick, _rate.DeltaTime, Alpha);
+            _tick = next;
             return true;
         }
 
@@ -79,11 +62,34 @@ namespace MBG.Engine.Timing.Ticks
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTicksPerFrame);
 
-            var wanted = Advance();
-            if (wanted <= maxTicksPerFrame) return wanted;
+            return AdvanceCore(maxTicksPerFrame);
+        }
 
-            _pendingTicks -= (ulong)(wanted - maxTicksPerFrame);
-            return maxTicksPerFrame;
+        private int AdvanceCore(int? limit)
+        {
+            var now = _source.Elapsed;
+
+            Int128 delta = now > _lastReal ? (Int128)now.Ticks - _lastReal.Ticks : 0;
+            Int128 raw = delta * Fixed64.OneRaw / TimeSpan.TicksPerSecond + _accumulator.Raw;
+            Int128 wanted = raw / _rate.DeltaTime.Raw;
+            long remainder = (long)(raw % _rate.DeltaTime.Raw);
+
+            ulong pending = _pendingTicks;
+            if (limit is int max)
+            {
+                pending = Math.Min(pending, (ulong)max);
+                wanted = Int128.Min(wanted, (Int128)max - pending);
+            }
+            else if (wanted > int.MaxValue)
+                throw new OverflowException("The number of new ticks exceeds Int32.MaxValue; use AdvanceClamped.");
+
+            int count = (int)wanted;
+            pending = checked(pending + (ulong)count);
+
+            if (now > _lastReal) _lastReal = now;
+            _accumulator = Fixed64.FromRaw(remainder);
+            _pendingTicks = pending;
+            return count;
         }
     }
 }
