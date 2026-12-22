@@ -14,7 +14,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         IComparisonOperators<Fixed32, Fixed32, bool>, IComparable<Fixed32>, IComparable,
         IEqualityOperators<Fixed32, Fixed32, bool>, IEquatable<Fixed32>,
         IMinMaxValue<Fixed32>,
-        IFormattable, ISpanFormattable
+        IFormattable, ISpanFormattable, IParsable<Fixed32>, ISpanParsable<Fixed32>
     {
         #region Constants
 
@@ -96,6 +96,9 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static Fixed32 FromInt64(long value) => new(unchecked((int)(value << FractionalBits)));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed32 FromUInt64(ulong value) => new(unchecked((int)(value << FractionalBits)));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 FromSingle(float value)
         {
             if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
@@ -145,6 +148,9 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public long ToInt64() => Raw / (long)OneRaw;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ulong ToUInt64() => unchecked((ulong)ToInt64());
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public float ToSingle() => Raw * EpsilonF;
@@ -205,6 +211,31 @@ namespace MBG.Core.Mathematics.FixedPoint
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 operator /(Fixed32 left, int right) => new(left.Raw / right);
 
+        public static Fixed32 operator *(Fixed32 left, uint right) => left * (long)right;
+        public static Fixed32 operator *(uint left, Fixed32 right) => right * left;
+        public static Fixed32 operator /(Fixed32 left, uint right) => left / (long)right;
+
+        public static Fixed32 operator *(Fixed32 left, long right) => new(unchecked((int)(left.Raw * right)));
+        public static Fixed32 operator *(long left, Fixed32 right) => right * left;
+        public static Fixed32 operator /(Fixed32 left, long right) => new((int)(left.Raw / right));
+
+        public static Fixed32 operator *(Fixed32 left, ulong right) => new(unchecked((int)((Int128)left.Raw * right)));
+        public static Fixed32 operator *(ulong left, Fixed32 right) => right * left;
+        public static Fixed32 operator /(Fixed32 left, ulong right) => new((int)((Int128)left.Raw / right));
+
+        public static Fixed32 operator *(Fixed32 left, double right)
+        {
+            if (!double.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
+            return FromDoubleSaturating(left.ToDouble() * right);
+        }
+        public static Fixed32 operator *(double left, Fixed32 right) => right * left;
+        public static Fixed32 operator /(Fixed32 left, double right)
+        {
+            if (!double.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
+            if (right == 0) throw new DivideByZeroException();
+            return FromDoubleSaturating(left.ToDouble() / right);
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed32 operator *(Fixed32 left, float right)
         {
@@ -249,27 +280,29 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         #region Checked arithmetic
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 AddChecked(Fixed32 left, Fixed32 right) => new(checked(left.Raw + right.Raw));
+        public static Fixed32 AddChecked(Fixed32 left, Fixed32 right) => checked(left + right);
+        public static Fixed32 SubtractChecked(Fixed32 left, Fixed32 right) => checked(left - right);
+        public static Fixed32 MultiplyChecked(Fixed32 left, Fixed32 right) => checked(left * right);
+        public static Fixed32 DivideChecked(Fixed32 left, Fixed32 right) => checked(left / right);
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 SubtractChecked(Fixed32 left, Fixed32 right) => new(checked(left.Raw - right.Raw));
+        public static Fixed32 operator checked -(Fixed32 value) => new(checked(-value.Raw));
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 MultiplyChecked(Fixed32 left, Fixed32 right)
-        {
-            long result = ((long)left.Raw * right.Raw) >> FractionalBits;
+        public static Fixed32 operator checked +(Fixed32 left, Fixed32 right) => new(checked(left.Raw + right.Raw));
+        public static Fixed32 operator checked -(Fixed32 left, Fixed32 right) => new(checked(left.Raw - right.Raw));
+        public static Fixed32 operator checked *(Fixed32 left, Fixed32 right) => new(checked((int)(((long)left.Raw * right.Raw) >> FractionalBits)));
+        public static Fixed32 operator checked /(Fixed32 left, Fixed32 right) => new(checked((int)(((long)left.Raw << FractionalBits) / right.Raw)));
 
-            return new(checked((int)result));
-        }
+        public static Fixed32 operator checked *(Fixed32 left, int right) => new(checked(left.Raw * right));
+        public static Fixed32 operator checked *(int left, Fixed32 right) => checked(right * left);
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Fixed32 DivideChecked(Fixed32 left, Fixed32 right)
-        {
-            long result = ((long)left.Raw << FractionalBits) / right.Raw;
+        public static Fixed32 operator checked *(Fixed32 left, uint right) => checked(left * (long)right);
+        public static Fixed32 operator checked *(uint left, Fixed32 right) => checked(right * left);
 
-            return new(checked((int)result));
-        }
+        public static Fixed32 operator checked *(Fixed32 left, long right) => new(checked((int)((Int128)left.Raw * right)));
+        public static Fixed32 operator checked *(long left, Fixed32 right) => checked(right * left);
+
+        public static Fixed32 operator checked *(Fixed32 left, ulong right) => new(checked((int)((Int128)left.Raw * right)));
+        public static Fixed32 operator checked *(ulong left, Fixed32 right) => checked(right * left);
 
         #endregion
 
@@ -319,6 +352,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static implicit operator Fixed32(int value) => FromInt32(value);
         public static explicit operator Fixed32(uint value) => FromUInt32(value);
         public static explicit operator Fixed32(long value) => FromInt64(value);
+        public static explicit operator Fixed32(ulong value) => FromUInt64(value);
         public static explicit operator Fixed32(float value) => FromSingle(value);
         public static explicit operator Fixed32(double value) => FromDouble(value);
         public static explicit operator Fixed32(decimal value) => FromDecimal(value);
@@ -327,10 +361,17 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static explicit operator int(Fixed32 value) => value.ToInt32();
         public static explicit operator uint(Fixed32 value) => value.ToUInt32();
         public static explicit operator long(Fixed32 value) => value.ToInt64();
+        public static explicit operator ulong(Fixed32 value) => value.ToUInt64();
         public static explicit operator float(Fixed32 value) => value.ToSingle();
         public static explicit operator double(Fixed32 value) => value.ToDouble();
         public static explicit operator decimal(Fixed32 value) => value.ToDecimal();
-        public static explicit operator Fixed64(Fixed32 value) => value.ToFixed64();
+        public static implicit operator Fixed64(Fixed32 value) => value.ToFixed64();
+
+        public static Fixed32 FromInt32Checked(int value) => new(checked((int)((long)value << FractionalBits)));
+        public static explicit operator checked Fixed32(uint value) => new(checked((int)((long)value << FractionalBits)));
+        public static explicit operator checked Fixed32(long value) => new(checked((int)((Int128)value << FractionalBits)));
+        public static explicit operator checked Fixed32(ulong value) => new(checked((int)((Int128)value << FractionalBits)));
+        public static explicit operator checked Fixed32(Fixed64 value) => new(checked((int)(value.Raw >> FractionalBits)));
 
         #endregion
 
@@ -345,6 +386,21 @@ namespace MBG.Core.Mathematics.FixedPoint
         #endregion
 
         #region Parsing / Formatting
+
+        public static Fixed32 Parse(string value, IFormatProvider? provider = null)
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            return Parse(value.AsSpan(), provider);
+        }
+
+        public static Fixed32 Parse(ReadOnlySpan<char> value, IFormatProvider? provider = null) =>
+            FromDouble(double.Parse(value, NumberStyles.Float | NumberStyles.AllowThousands, provider));
+
+        public static bool TryParse(string? value, IFormatProvider? provider, out Fixed32 result) =>
+            TryParse(value.AsSpan(), provider, out result);
+
+        public static bool TryParse(string? value, out Fixed32 result) => TryParse(value, null, out result);
+        public static bool TryParse(ReadOnlySpan<char> value, out Fixed32 result) => TryParse(value, null, out result);
 
         public override string ToString() => ToDouble().ToString("G", CultureInfo.InvariantCulture);
         public string ToString(string? format, IFormatProvider? formatProvider) => ToDouble().ToString(format, formatProvider);

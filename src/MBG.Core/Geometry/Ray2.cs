@@ -13,7 +13,7 @@ namespace MBG.Core.Geometry
         public Angle32 Angle
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Angle32.FromRadians(Math.Atan2((double)Direction.Y, (double)Direction.X));
+            get => Direction.Angle;
         }
 
         #endregion
@@ -22,6 +22,8 @@ namespace MBG.Core.Geometry
         public Vec2Fix32 Direction { get; }
 
         #region Construction
+
+        public static Ray2 FromOriginAngle(Vec2Fix32 origin, Angle32 angle) => new(origin, Vec2Fix32.FromAngle(angle));
 
         private Ray2(Vec2Fix32 origin, Vec2Fix32 direction)
         {

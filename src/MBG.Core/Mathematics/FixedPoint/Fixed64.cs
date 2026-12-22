@@ -14,7 +14,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         IComparisonOperators<Fixed64, Fixed64, bool>, IComparable<Fixed64>, IComparable,
         IEqualityOperators<Fixed64, Fixed64, bool>, IEquatable<Fixed64>,
         IMinMaxValue<Fixed64>,
-        IFormattable, ISpanFormattable
+        IFormattable, ISpanFormattable, IParsable<Fixed64>, ISpanParsable<Fixed64>
     {
         #region Constants
 
@@ -86,6 +86,12 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static Fixed64 FromRaw(long raw) => new(raw);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 FromInt32(int value) => new((long)value << FractionalBits);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed64 FromUInt32(uint value) => FromUInt64(value);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 FromInt64(long value) => new(unchecked(value << FractionalBits));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -154,6 +160,12 @@ namespace MBG.Core.Mathematics.FixedPoint
         #region Conversion
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int ToInt32() => (int)ToInt64();
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public uint ToUInt32() => unchecked((uint)ToInt64());
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public long ToInt64() => Raw / OneRaw;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -218,6 +230,33 @@ namespace MBG.Core.Mathematics.FixedPoint
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 operator /(Fixed64 left, int right) => new(left.Raw / right);
 
+        // Keep integer scalars out of the floating-point overloads.
+        public static Fixed64 operator *(Fixed64 left, long right) => new(unchecked(left.Raw * right));
+        public static Fixed64 operator *(long left, Fixed64 right) => right * left;
+        public static Fixed64 operator /(Fixed64 left, long right) => new(left.Raw / right);
+        public static Fixed64 operator *(Fixed64 left, uint right) => left * (long)right;
+        public static Fixed64 operator *(uint left, Fixed64 right) => right * left;
+        public static Fixed64 operator /(Fixed64 left, uint right) => left / (long)right;
+        public static Fixed64 operator *(Fixed64 left, ulong right) => new(unchecked((long)((Int128)left.Raw * right)));
+        public static Fixed64 operator *(ulong left, Fixed64 right) => right * left;
+        public static Fixed64 operator /(Fixed64 left, ulong right) => new((long)((Int128)left.Raw / right));
+
+        /// <summary>Scales by a finite double, truncating and saturating the result.</summary>
+        public static Fixed64 operator *(Fixed64 left, double right)
+        {
+            if (!double.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
+            return FromDoubleSaturating(left.ToDouble() * right);
+        }
+
+        public static Fixed64 operator *(double left, Fixed64 right) => right * left;
+
+        public static Fixed64 operator /(Fixed64 left, double right)
+        {
+            if (!double.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
+            if (right == 0) throw new DivideByZeroException();
+            return FromDoubleSaturating(left.ToDouble() / right);
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 operator *(Fixed64 left, float right)
         {
@@ -265,6 +304,20 @@ namespace MBG.Core.Mathematics.FixedPoint
         #endregion
 
         #region Checked arithmetic
+
+        public static Fixed64 operator checked -(Fixed64 value) => new(checked(-value.Raw));
+        public static Fixed64 operator checked +(Fixed64 left, Fixed64 right) => AddChecked(left, right);
+        public static Fixed64 operator checked -(Fixed64 left, Fixed64 right) => SubtractChecked(left, right);
+        public static Fixed64 operator checked *(Fixed64 left, Fixed64 right) => MultiplyChecked(left, right);
+        public static Fixed64 operator checked /(Fixed64 left, Fixed64 right) => DivideChecked(left, right);
+        public static Fixed64 operator checked *(Fixed64 left, int right) => new(checked(left.Raw * right));
+        public static Fixed64 operator checked *(int left, Fixed64 right) => checked(right * left);
+        public static Fixed64 operator checked *(Fixed64 left, long right) => new(checked(left.Raw * right));
+        public static Fixed64 operator checked *(long left, Fixed64 right) => checked(right * left);
+        public static Fixed64 operator checked *(Fixed64 left, uint right) => checked(left * (long)right);
+        public static Fixed64 operator checked *(uint left, Fixed64 right) => checked(right * left);
+        public static Fixed64 operator checked *(Fixed64 left, ulong right) => new(checked((long)((Int128)left.Raw * right)));
+        public static Fixed64 operator checked *(ulong left, Fixed64 right) => checked(right * left);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Fixed64 AddChecked(Fixed64 left, Fixed64 right) => new(checked(left.Raw + right.Raw));
@@ -333,6 +386,9 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         #region Casts
 
+        public static implicit operator Fixed64(int value) => FromInt32(value);
+        public static explicit operator Fixed64(uint value) => FromUInt32(value);
+
         public static explicit operator Fixed64(long value) => FromInt64(value);
         public static explicit operator Fixed64(ulong value) => FromUInt64(value);
         public static explicit operator Fixed64(float value) => FromSingle(value);
@@ -344,6 +400,12 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static explicit operator float(Fixed64 value) => value.ToSingle();
         public static explicit operator double(Fixed64 value) => value.ToDouble();
         public static explicit operator decimal(Fixed64 value) => value.ToDecimal();
+
+        public static explicit operator int(Fixed64 value) => value.ToInt32();
+        public static explicit operator uint(Fixed64 value) => value.ToUInt32();
+        public static explicit operator checked Fixed64(uint value) => new(checked((long)((Int128)value << FractionalBits)));
+        public static explicit operator checked Fixed64(long value) => new(checked((long)((Int128)value << FractionalBits)));
+        public static explicit operator checked Fixed64(ulong value) => new(checked((long)((Int128)value << FractionalBits)));
 
         #endregion
 
@@ -359,19 +421,41 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         #region Parsing / Formatting
 
-        public override string ToString() => ToDouble().ToString("G", CultureInfo.InvariantCulture);
-        public string ToString(string? format, IFormatProvider? formatProvider) => ToDouble().ToString(format, formatProvider);
+        public static Fixed64 Parse(string value, IFormatProvider? provider = null)
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            return Parse(value.AsSpan(), provider);
+        }
+
+        public static Fixed64 Parse(ReadOnlySpan<char> value, IFormatProvider? provider = null) =>
+            FromParsedDecimal(decimal.Parse(value, NumberStyles.Float | NumberStyles.AllowThousands, provider));
+
+        private static Fixed64 FromParsedDecimal(decimal value)
+        {
+            if (value < MinValue.ToDecimal() || value > MaxValue.ToDecimal()) throw new OverflowException();
+            // Decimal text has enough significant digits to recover every Q32.32 raw value.
+            return new(checked((long)decimal.Round(value * OneRaw, MidpointRounding.ToEven)));
+        }
+
+        public static bool TryParse(string? value, IFormatProvider? provider, out Fixed64 result) =>
+            TryParse(value.AsSpan(), provider, out result);
+
+        public static bool TryParse(string? value, out Fixed64 result) => TryParse(value, null, out result);
+        public static bool TryParse(ReadOnlySpan<char> value, out Fixed64 result) => TryParse(value, null, out result);
+
+        public override string ToString() => ToDecimal().ToString("G", CultureInfo.InvariantCulture);
+        public string ToString(string? format, IFormatProvider? formatProvider) => ToDecimal().ToString(format, formatProvider);
 
         public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
-            ToDouble().TryFormat(destination, out charsWritten, format, provider);
+            ToDecimal().TryFormat(destination, out charsWritten, format, provider);
 
         public static bool TryParse(ReadOnlySpan<char> value, IFormatProvider? provider, out Fixed64 result)
         {
-            if (double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, provider, out double parsed))
+            if (decimal.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, provider, out decimal parsed))
             {
-                if (double.IsFinite(parsed) && parsed >= MinValueD && parsed < MaxValueD)
+                if (parsed >= MinValue.ToDecimal() && parsed <= MaxValue.ToDecimal())
                 {
-                    result = FromDouble(parsed);
+                    result = FromParsedDecimal(parsed);
                     return true;
                 }
             }

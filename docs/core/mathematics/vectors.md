@@ -35,6 +35,53 @@ Squared distances often suffice for comparisons. `Fixed64` also has a finite ran
 
 ## Operations
 
+### Typed angles and wider arithmetic
+
+- `Angle` returns the direction as `Angle32`; zero maps to zero.
+- `Rotate(value, Angle32)` rotates counter-clockwise. Cardinal rotations are exact;
+  other angles use `Math.SinCos`. Unrepresentable components throw.
+- `Dot64` / `Cross64` retain the full Q32.32 products and check the final range.
+- `Min` / `Max` select component-wise bounds; index `0` is X and index `1` is Y.
+- Checked vector addition, subtraction, negation, `Fixed32` multiplication/division,
+  and integer (`int`) multiplication throw on component overflow.
+- `Lerp(a, b, Norm16)` uses widened integer weighted sums with exact endpoints,
+  truncating the result toward zero. It handles the full component range.
+
+### Batch operations and SIMD
+
+`Vec2Fix32Batch` exposes `Add`, `Subtract`, `Scale`, and `Lerp` over
+`ReadOnlySpan<Vec2Fix32>` inputs and a `Span<Vec2Fix32>` destination, without allocations.
+Add/subtract use `Vector<int>` when hardware acceleration is available, preserving
+scalar wrapping semantics, with a scalar tail/fallback. Scale and Lerp currently
+provide scalar reference paths for future optimization.
+
+Input lengths must match. The destination must be large enough; its extra elements
+are untouched. Exact in-place writes are supported. Shifted input/output overlaps
+are rejected before any writes. The implementation uses the existing sequential
+8-byte vector layout, so contiguous ECS component spans can use the same API.
+
+```csharp
+Vec2Fix32Batch.Add(positions, displacements, positions);
+Vec2Fix32Batch.Lerp(previousPositions, currentPositions, frameTime.InterpolationWeight, renderedPositions);
+```
+
+Scalar multiplication (both orders) and vector/scalar division accept `Fixed32`,
+`Fixed64`, `int`, `uint`, `long`, `ulong`, `float`, and `double`.
+The result is always `Vec2Fix32`:
+
+- `Fixed64` scaling computes in Q32.32 and narrows with overflow checking;
+  discarded fractional bits round down. This supports `velocity * deltaTime`
+  without first reducing the precision of the time step.
+- Integer scalars use integer arithmetic; multiplication wraps on overflow.
+- `float` / `double` scaling saturates components and rejects non-finite scalars.
+- Division by zero throws.
+
+```csharp
+var velocity = Vec2Fix32.FromInt32(3, -6);
+var deltaTime = Fixed64.FromDouble(0.5);
+Vec2Fix32 displacement = velocity * deltaTime; // (1.5, -3)
+```
+
 - `Dot`, `Cross` — dot and 2D cross products; return `Fixed32`.
 - `Normalized` — normalization using `double`; zero remains zero.
 - `Perpendicular` — perpendicular vector `(-Y, X)`.

@@ -20,7 +20,15 @@ var middle = Angle32.Lerp(from, to, 0.5f);
 Console.WriteLine(middle.ToDegrees()); // Near the 0° / 360° boundary
 ```
 
-`ShortestDifference(from, to)` returns a signed `int` offset in internal turn steps, not degrees or radians. `Lerp` follows this offset along the shortest arc. Its interpolation parameter is a `float`.
+`ShortestDifference(from, to)` returns a signed `int` offset in internal turn steps, not degrees or radians. `Lerp` follows this offset along the shortest arc. Half-turn ties follow the negative arc.
+
+`Lerp` accepts either `float` or `Norm16`. The normalized overload uses integer arithmetic,
+preserves both endpoints exactly, and truncates its signed offset toward zero.
+`MoveTowards(from, to, maxDelta)` advances on the shortest arc without overshooting;
+`maxDelta` must be at most `HalfTurn`.
+
+Vectors expose `Angle` (zero maps to zero), `Rotate(vector, angle)`, and `FromAngle(angle)`.
+`Ray2.FromOriginAngle` constructs a ray from a typed direction angle.
 
 ## Conversions and trigonometry
 

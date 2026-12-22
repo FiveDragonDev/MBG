@@ -38,9 +38,14 @@ int whole = Fixed32.FromDouble(-1.75).ToInt32(); // -1
 - `IntegerPart` uses an arithmetic right shift and rounds down: for −1.75 it is −2,
   while `ToInt32()` is −1. `FractionBits` exposes the low representation bits,
   not a signed fractional value; use `FixedMath.Fraction` for the latter.
-- Widening `Fixed32` to `Fixed64` preserves the represented value.
+- Widening `Fixed32` to `Fixed64` is implicit and preserves the represented value.
+- `int` converts implicitly to either type. Every `int` fits in `Fixed64`;
+  the legacy `Fixed32` conversion wraps. Use `Fixed32.FromInt32Checked` for validation.
 - Narrowing `Fixed64` to `Fixed32` discards low fractional bits by arithmetic shift
   (rounding down), then narrows without range checks.
+- Use `checked((Fixed32)wide)` or `Fixed32.FromFixed64Checked(wide)` to check narrowing.
+- `uint`, `long`, and `ulong` have explicit conversions to both fixed types;
+  checked casts validate range. Floating-point and decimal conversions remain explicit.
 - Integer factories use unchecked shifts; validate the input range.
 - `FromSingle` and `FromDouble` reject NaN/infinity with `ArgumentOutOfRangeException`
   and out-of-range values with `OverflowException`; accepted values truncate toward zero.
@@ -49,7 +54,8 @@ int whole = Fixed32.FromDouble(-1.75).ToInt32(); // -1
 
 ## Arithmetic and overflow
 
-Do not use ordinary operators to detect overflow. Use explicit checked methods:
+Ordinary fixed-point operators wrap. Use `checked(a + b)`, `checked(a * b)`,
+`checked(a / b)`, checked subtraction/negation, or the named methods:
 
 | Operation | Checked variant |
 | --- | --- |
@@ -61,11 +67,55 @@ Do not use ordinary operators to detect overflow. Use explicit checked methods:
 Both types provide these methods. An unrepresentable result throws `OverflowException`; division by zero is invalid.
 
 The fixed-point `+`, `-`, and `*` operators wrap on overflow; fixed-point division
-also narrows without range checks. A surrounding `checked(...)` expression does not
-replace the explicit checked methods. Overloads with a `float` multiplier or divisor
+also narrows without range checks. A surrounding `checked(...)` expression selects
+the checked fixed-point operators. Overloads with a `float` or `double` multiplier or divisor
 instead saturate finite results and reject non-finite operands; division by zero throws.
 
 `Fixed32` multiplication shifts the full product by 16 bits and returns `Fixed32`. `Fixed32 / Fixed32` scales the numerator before integer division.
+
+### Mixed operands
+
+| Operands | Operations | Result / behavior |
+| --- | --- | --- |
+| `Fixed32`, `Fixed64` in either order | `+ - * / %` | `Fixed64`; the narrow operand widens exactly |
+| `Fixed32`, `Fixed64` in either order | `== != < <= > >=` | Compare in Q32.32 |
+| Either fixed type, `int` | `+ - %`, comparisons | Implicit integer conversion to the fixed type |
+| Either fixed type, `int/uint/long/ulong` | `*`, fixed / integer | Same fixed type; integer scaling without floating point |
+| Either fixed type, `float/double` | `*`, fixed / scalar | Same fixed type; saturating, approximate floating-point scaling |
+
+Multiplication supports both operand orders. Integer multiplication has checked
+overloads; integer division truncates toward zero and throws on zero (or signed
+division overflow). For other operations with `uint/long/ulong`, and for arithmetic
+with `decimal`, convert explicitly to the desired fixed type. Conversion can lose
+range or fractional precision; checked integer casts catch range loss.
+
+```csharp
+Fixed32 speed = Fixed32.FromDouble(1.5);
+Fixed64 time = Fixed64.FromDouble(0.25);
+Fixed64 distance = speed * time;              // 0.375, no cast needed
+Fixed64 sum = time + speed;
+bool less = speed < time;
+Fixed32 compact = checked((Fixed32)distance);
+Fixed64 scaled = checked(distance * 100000L); // integer path, no float rounding
+```
+
+Mixed comparisons do not change boxed equality: `Equals(object)` remains type-specific.
+`Fixed32 * Fixed32` still returns `Fixed32`; use `Fixed64.MultiplyCast(a, b)`
+to retain the full product.
+
+### Parsing and formatting
+
+Both types implement `IParsable<T>`, `ISpanParsable<T>`, and `ISpanFormattable`.
+`Parse` / `TryParse` accept strings and character spans, with optional culture.
+The provider-less parsing overloads use the current culture; parameterless
+`ToString()` uses invariant culture. Pass a matching provider when round-tripping.
+`TryParse` returns false and zero for invalid or out-of-range input.
+
+`Fixed64` formatting uses decimal precision rather than `double`, so default text
+round-trips every raw value, including both endpoints. Its parser rounds to the
+nearest Q32.32 step (ties to even); `FromDecimal` still truncates toward zero.
+`Fixed32` parsing retains its truncating double conversion. Custom formats that
+discard digits are not guaranteed to round-trip.
 
 ### Full product in Fixed64
 

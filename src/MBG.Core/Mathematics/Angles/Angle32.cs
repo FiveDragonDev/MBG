@@ -1,4 +1,5 @@
 ﻿using MBG.Core.Mathematics.FixedPoint;
+using MBG.Core.Mathematics.Normalized;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -159,6 +160,23 @@ namespace MBG.Core.Mathematics.Angles
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int ShortestDifference(Angle32 from, Angle32 to) =>
             unchecked((int)(to.Bits - from.Bits));
+
+        /// <summary>Interpolates along the shortest arc. Half-turn ties take the negative arc.</summary>
+        public static Angle32 Lerp(Angle32 from, Angle32 to, Norm16 amount)
+        {
+            long offset = (long)ShortestDifference(from, to) * amount.Bits / Norm16.OneRaw;
+            return new(unchecked(from.Bits + (uint)offset));
+        }
+
+        /// <summary>Moves along the shortest arc by at most maxDelta (at most a half turn).</summary>
+        public static Angle32 MoveTowards(Angle32 from, Angle32 to, Angle32 maxDelta)
+        {
+            if (maxDelta.Bits > HalfRaw) throw new ArgumentOutOfRangeException(nameof(maxDelta));
+            long delta = ShortestDifference(from, to);
+            if (Math.Abs(delta) <= maxDelta.Bits) return to;
+            long step = delta < 0 ? -(long)maxDelta.Bits : maxDelta.Bits;
+            return new(unchecked(from.Bits + (uint)step));
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Angle32 Lerp(Angle32 from, Angle32 to, float amount)

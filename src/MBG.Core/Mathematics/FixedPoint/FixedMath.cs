@@ -1,6 +1,8 @@
 ﻿using MBG.Core.Mathematics.Vectors;
 using System.Runtime.CompilerServices;
 
+using MBG.Core.Mathematics.Normalized;
+
 namespace MBG.Core.Mathematics.FixedPoint
 {
     /// <summary>Common operations for fixed-point values.</summary>
@@ -68,6 +70,13 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Fixed32 Lerp(Fixed32 a, Fixed32 b, Norm16 t) =>
+            Fixed32.FromRaw((int)(((long)a.Raw * (Norm16.OneRaw - t.Bits) + (long)b.Raw * t.Bits) / Norm16.OneRaw));
+
+        /// <summary>Interpolates with exact endpoints, truncating the weighted result toward zero.</summary>
+        public static Fixed64 Lerp(Fixed64 a, Fixed64 b, Norm16 t) =>
+            Fixed64.FromRaw((long)(((Int128)a.Raw * (Norm16.OneRaw - t.Bits) + (Int128)b.Raw * t.Bits) / Norm16.OneRaw));
+
         public static Fixed32 Lerp(Fixed32 a, Fixed32 b, Fixed32 t)
         {
             long delta = (long)b.Raw - a.Raw;

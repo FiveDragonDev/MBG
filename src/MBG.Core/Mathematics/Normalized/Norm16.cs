@@ -60,6 +60,15 @@ namespace MBG.Core.Mathematics.Normalized
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 FromBoolean(bool value) => value ? One : Zero;
 
+        /// <summary>Converts a non-negative ratio in [0, 1], rounding down.</summary>
+        public static Norm16 FromRatio(long numerator, long denominator)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(denominator);
+            if (numerator < 0 || numerator > denominator)
+                throw new ArgumentOutOfRangeException(nameof(numerator));
+            return new((ushort)((Int128)numerator * OneRaw / denominator));
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Norm16 FromSingle(float value)
         {

@@ -29,6 +29,31 @@ Console.WriteLine(weight.ToDouble());
 
 Factories also accept `decimal`, `bool`, `Fixed32`, `Fixed64`, and raw bits. Fixed-point factories require values in [0, 1].
 
+`FromRatio(long numerator, long denominator)` constructs a weight entirely with integers.
+It requires `0 <= numerator <= denominator` and a positive denominator, rounds down,
+and supports the full positive `long` range without intermediate overflow.
+
+## Interpolation pipeline
+
+`FixedMath.Lerp` (both fixed types), `Vec2Fix32.Lerp`, `Vec2Fix32Batch.Lerp`, and
+`Angle32.Lerp` accept `Norm16` directly. There is no intermediate Q16.16 weight conversion.
+Scalar and vector interpolation use a widened weighted sum, truncate the final result
+toward zero, and preserve endpoints even across the full signed value range.
+
+The engine exposes `FrameTime.InterpolationWeight` alongside its Q32.32
+`InterpolationAlpha`. Frame construction validates that alpha is in [0, 1].
+
+```csharp
+var weight = frameTime.InterpolationWeight;
+var position = Vec2Fix32.Lerp(previousPosition, currentPosition, weight);
+var angle = Angle32.Lerp(previousAngle, currentAngle, weight);
+```
+
+`Norm16` remains the compact weight format. A future `Norm32` should be introduced
+for measured precision needs (especially Q32.32 interpolation), rather than replacing
+16-bit storage solely to match CPU lane widths. UNORM16 and UNORM32 both have odd
+denominators and neither represents exactly one half.
+
 ## Arithmetic
 
 - Addition saturates at one.

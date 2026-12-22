@@ -1,5 +1,6 @@
 ﻿using MBG.Core.Mathematics.Angles;
 using MBG.Core.Mathematics.FixedPoint;
+using MBG.Core.Mathematics.Normalized;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -46,6 +47,16 @@ namespace MBG.Core.Mathematics.Vectors
         }
 
         public bool IsZero => (X.Raw | Y.Raw) == 0;
+
+        /// <summary>Direction in [0, one turn); zero has angle zero. Uses floating-point atan2.</summary>
+        public Angle32 Angle => Angle32.FromRadians(Math.Atan2(Y.Raw, X.Raw));
+
+        public Fixed32 this[int index] => index switch
+        {
+            0 => X,
+            1 => Y,
+            _ => throw new ArgumentOutOfRangeException(nameof(index))
+        };
         public bool HasNegativeComponent => (X.Raw | Y.Raw) < 0;
         public bool HasPositiveComponent => X.Raw > 0 || Y.Raw > 0;
 
@@ -230,6 +241,16 @@ namespace MBG.Core.Mathematics.Vectors
         public static Vec2Fix32 operator /(Vec2Fix32 left, int right) =>
             new(left.X / right, left.Y / right);
 
+        public static Vec2Fix32 operator *(Vec2Fix32 left, long right) => new(left.X * right, left.Y * right);
+        public static Vec2Fix32 operator *(long left, Vec2Fix32 right) => right * left;
+        public static Vec2Fix32 operator /(Vec2Fix32 left, long right) => new(left.X / right, left.Y / right);
+        public static Vec2Fix32 operator *(Vec2Fix32 left, uint right) => new(left.X * right, left.Y * right);
+        public static Vec2Fix32 operator *(uint left, Vec2Fix32 right) => right * left;
+        public static Vec2Fix32 operator /(Vec2Fix32 left, uint right) => new(left.X / right, left.Y / right);
+        public static Vec2Fix32 operator *(Vec2Fix32 left, ulong right) => new(left.X * right, left.Y * right);
+        public static Vec2Fix32 operator *(ulong left, Vec2Fix32 right) => right * left;
+        public static Vec2Fix32 operator /(Vec2Fix32 left, ulong right) => new(left.X / right, left.Y / right);
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 operator *(Vec2Fix32 left, Fixed32 right) =>
             new(left.X * right, left.Y * right);
@@ -240,6 +261,19 @@ namespace MBG.Core.Mathematics.Vectors
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 operator /(Vec2Fix32 left, Fixed32 right) =>
             new(left.X / right, left.Y / right);
+
+        /// <summary>Scales in Q32.32, then narrows components with overflow checking.</summary>
+        public static Vec2Fix32 operator *(Vec2Fix32 left, Fixed64 right) =>
+            new(checked((Fixed32)(left.X * right)), checked((Fixed32)(left.Y * right)));
+
+        public static Vec2Fix32 operator *(Fixed64 left, Vec2Fix32 right) => right * left;
+
+        public static Vec2Fix32 operator /(Vec2Fix32 left, Fixed64 right) =>
+            new(checked((Fixed32)(left.X / right)), checked((Fixed32)(left.Y / right)));
+
+        public static Vec2Fix32 operator *(Vec2Fix32 left, double right) => new(left.X * right, left.Y * right);
+        public static Vec2Fix32 operator *(double left, Vec2Fix32 right) => right * left;
+        public static Vec2Fix32 operator /(Vec2Fix32 left, double right) => new(left.X / right, left.Y / right);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 operator *(Vec2Fix32 left, float right) =>
@@ -271,6 +305,15 @@ namespace MBG.Core.Mathematics.Vectors
         #endregion
 
         #region Checked arithmetic
+
+        public static Vec2Fix32 operator checked -(Vec2Fix32 value) => new(checked(-value.X), checked(-value.Y));
+        public static Vec2Fix32 operator checked +(Vec2Fix32 left, Vec2Fix32 right) => AddChecked(left, right);
+        public static Vec2Fix32 operator checked -(Vec2Fix32 left, Vec2Fix32 right) => SubtractChecked(left, right);
+        public static Vec2Fix32 operator checked *(Vec2Fix32 left, Fixed32 right) => new(checked(left.X * right), checked(left.Y * right));
+        public static Vec2Fix32 operator checked *(Fixed32 left, Vec2Fix32 right) => checked(right * left);
+        public static Vec2Fix32 operator checked /(Vec2Fix32 left, Fixed32 right) => new(checked(left.X / right), checked(left.Y / right));
+        public static Vec2Fix32 operator checked *(Vec2Fix32 left, int right) => new(checked(left.X * right), checked(left.Y * right));
+        public static Vec2Fix32 operator checked *(int left, Vec2Fix32 right) => checked(right * left);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vec2Fix32 AddChecked(Vec2Fix32 left, Vec2Fix32 right) =>
@@ -319,6 +362,35 @@ namespace MBG.Core.Mathematics.Vectors
         #endregion
 
         #region Math
+
+        /// <summary>Full Q32.32 product sum; throws if the result exceeds Fixed64.</summary>
+        public static Fixed64 Dot64(Vec2Fix32 a, Vec2Fix32 b) => Fixed64.FromRaw(
+            checked((long)((Int128)a.X.Raw * b.X.Raw + (Int128)a.Y.Raw * b.Y.Raw)));
+
+        public static Fixed64 Cross64(Vec2Fix32 a, Vec2Fix32 b) => Fixed64.FromRaw(
+            checked((long)((Int128)a.X.Raw * b.Y.Raw - (Int128)a.Y.Raw * b.X.Raw)));
+
+        public static Vec2Fix32 Min(Vec2Fix32 a, Vec2Fix32 b) =>
+            new(Fixed32.FromRaw(Math.Min(a.X.Raw, b.X.Raw)), Fixed32.FromRaw(Math.Min(a.Y.Raw, b.Y.Raw)));
+
+        public static Vec2Fix32 Max(Vec2Fix32 a, Vec2Fix32 b) =>
+            new(Fixed32.FromRaw(Math.Max(a.X.Raw, b.X.Raw)), Fixed32.FromRaw(Math.Max(a.Y.Raw, b.Y.Raw)));
+
+        /// <summary>Rotates counter-clockwise using floating-point trigonometry; checks component range.</summary>
+        public static Vec2Fix32 Rotate(Vec2Fix32 value, Angle32 angle)
+        {
+            // Cardinal rotations are exact, including at the representable range boundaries.
+            if (angle == Angle32.Zero) return value;
+            if (angle == Angle32.QuarterTurn) return new(checked(-value.Y), value.X);
+            if (angle == Angle32.HalfTurn) return checked(-value);
+            if (angle == Angle32.ThreeQuarterTurn) return new(value.Y, checked(-value.X));
+            var (sin, cos) = Angle32.SinCos(angle);
+            double x = value.X.ToDouble(), y = value.Y.ToDouble();
+            return FromDouble(x * cos - y * sin, x * sin + y * cos);
+        }
+
+        public static Vec2Fix32 Lerp(Vec2Fix32 a, Vec2Fix32 b, Norm16 t) =>
+            new(FixedMath.Lerp(a.X, b.X, t), FixedMath.Lerp(a.Y, b.Y, t));
 
         /// <summary>Returns a unit vector in the same direction, or <see cref="Zero"/> for zero.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

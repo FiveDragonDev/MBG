@@ -1,4 +1,6 @@
 using MBG.Core.Mathematics.FixedPoint;
+using MBG.Core.Mathematics.Normalized;
+using MBG.Core.Mathematics.Vectors;
 using MBG.Engine.Timing.Sources;
 using MBG.Engine.Timing.Ticks;
 using Xunit;
@@ -7,6 +9,23 @@ namespace MBG.Engine.Tests.Runtime
 {
     public class SimulationClockTests
     {
+        [Fact]
+        public void PresentationWeightFeedsCoreInterpolation()
+        {
+            ManualTimeSource source = new();
+            SimulationClock clock = new(new TickRate(2), source);
+            Assert.Equal(Norm16.Zero, clock.GetSnapshot().InterpolationWeight);
+            source.Advance(TimeSpan.FromSeconds(0.25));
+            Assert.Equal(0, clock.Advance());
+            var frame = clock.GetSnapshot();
+            Assert.Equal(Norm16.Half, frame.InterpolationWeight);
+            var position = Vec2Fix32.Lerp(Vec2Fix32.Zero, Vec2Fix32.FromInt32(10, 0), frame.InterpolationWeight);
+            Assert.InRange(position.X.ToDouble(), 4.999, 5);
+            Assert.Equal(Norm16.One, new FrameTime(Fixed64.Zero, Fixed64.One, default).InterpolationWeight);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new FrameTime(Fixed64.Zero, Fixed64.MinusOne, default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new FrameTime(Fixed64.Zero, Fixed64.One + Fixed64.Epsilon64, default));
+        }
+
         [Fact]
         public void DefaultRateIsRejected()
         {
