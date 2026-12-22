@@ -184,7 +184,7 @@ namespace MBG.Engine.Tests.Ecs
             commands.Playback();
 
             foreach (var chunk in world.ReadOnly.Query(query))
-                Assert.Equal(123, chunk.Get<Large>()[0].D);
+                Assert.Equal(123, chunk.Read<Large>()[0].D);
         }
 
         [Fact]
@@ -275,7 +275,7 @@ namespace MBG.Engine.Tests.Ecs
                     Assert.True(world.TryGetLocation(entity, out var location));
                     Assert.Equal(entity, location.Chunk!.Entities[location.Row]);
 
-                    int i = (int)chunk.Get<Large>()[row].D;
+                    int i = (int)chunk.Read<Large>()[row].D;
                     Assert.NotEqual(0, i % 4);
                     Assert.Equal(entity, commands.Resolve(tickets[i]));
                     Assert.Equal(i % 3 != 0, world.Has<Small>(entity));

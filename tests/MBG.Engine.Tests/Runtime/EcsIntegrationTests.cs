@@ -3,6 +3,8 @@ using MBG.Engine.Ecs.Access;
 using MBG.Engine.Ecs.Commands;
 using MBG.Engine.Ecs.Commands.Deferred;
 using MBG.Engine.Ecs.Entities;
+using MBG.Engine.Ecs.Queries;
+using MBG.Engine.Ecs.Queries.Iteration;
 using MBG.Engine.Runtime;
 using MBG.Engine.Scheduling;
 using MBG.Engine.Scheduling.Systems;
@@ -19,24 +21,87 @@ namespace MBG.Engine.Tests.Runtime
             public int Number;
         }
 
-        private delegate void TickAction(ReadOnlyWorld world, CommandWriter writer, DeferredEntityResolver resolver);
+        private delegate void TickAction(SystemWorld world, CommandWriter writer, DeferredEntityResolver resolver);
 
         private sealed class System(TickAction action) : ITickSystem
         {
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx,
-                CommandWriter commands, DeferredEntityResolver resolver) => action(world, commands, resolver);
+            public void Tick(in TickSystemContext context) => action(context.World, context.Commands, context.CreatedEntities);
         }
 
         private sealed class FailingFrame : IFrameSystem
         {
             public bool Fail = true;
             public int Calls;
-            public void Frame(ReadOnlyWorld world, in ClockSnapshot clock)
+            public void Frame(in FrameSystemContext context)
             {
                 Calls++;
 
                 if (Fail) throw new ArithmeticException();
             }
+        }
+
+        private sealed class ReadOnlyFrame(World owner, Query query, EntityHandle entity) : IFrameSystem
+        {
+            public int Calls;
+
+            public void Frame(in FrameSystemContext context)
+            {
+                Calls++;
+                ReadOnlyWorld view = context.World;
+                Assert.Equal(2, view.EntityCount);
+                Assert.True(view.IsAlive(entity));
+                Assert.True(view.Has<Value>(entity));
+                ref readonly Value value = ref view.Read<Value>(entity);
+                Assert.Equal(7, value.Number);
+
+                ReadOnlyQueryEnumerable rows = view.Query(query);
+                int sum = 0;
+                foreach (var chunk in rows)
+                {
+                    ReadOnlySpan<Value> values = chunk.Read<Value>();
+                    foreach (ref readonly var item in values) sum += item.Number;
+                }
+                Assert.Equal(18, sum);
+
+                // The query is disposed: the system phase itself must still protect the owner.
+                Assert.Throws<InvalidOperationException>(() => owner.CreateEntity());
+                Assert.Throws<InvalidOperationException>(() => owner.DestroyEntity(entity));
+                Assert.Throws<InvalidOperationException>(() => owner.Remove<Value>(entity));
+                Assert.Throws<InvalidOperationException>(() => new CommandBuffer(owner).Playback());
+            }
+        }
+
+        [Fact]
+        public void FrameReadsPostPlaybackStateAndKeepsOwnerStructurallyGuarded()
+        {
+            World world = new();
+            var entity = world.CreateEntity();
+            world.Add(entity, new Value { Number = 1 });
+            var query = world.CreateQueryBuilder().WithAll<Value>().Build();
+            SequentialScheduler scheduler = new();
+            scheduler.AddTickSystem(new System((view, writer, _) =>
+            {
+                foreach (var chunk in view.Query(query)) chunk.Write<Value>()[0].Number = 7;
+                var ticket = writer.CreateEntity();
+                writer.Add(ticket, new Value { Number = 11 });
+            }));
+            scheduler.AddTickSystem(new System((view, _, _) =>
+            {
+                Assert.Equal(1, view.EntityCount);
+                Assert.Equal(7, view.Read<Value>(entity).Number);
+            }));
+            ReadOnlyFrame frame = new(world, query, entity);
+            scheduler.AddFrameSystem(frame);
+
+            scheduler.RunTick(world, default);
+            scheduler.RunFrame(world, default);
+            scheduler.RunFrame(world, default);
+            Assert.Equal(2, frame.Calls);
+            Assert.True(world.DestroyEntity(entity));
+
+            Assert.Equal(typeof(ReadOnlyWorld), typeof(FrameSystemContext).GetProperty("World")!.PropertyType);
+            Assert.Null(typeof(FrameSystemContext).GetProperty("Commands"));
+            Assert.Equal(typeof(ReadOnlyQueryEnumerable), typeof(ReadOnlyWorld).GetMethod("Query")!.ReturnType);
         }
 
         [Fact]
@@ -123,7 +188,7 @@ namespace MBG.Engine.Tests.Runtime
 
                     Assert.True(resolver.TryResolve(ticket, out created));
                     Assert.True(view.IsAlive(created));
-                    Assert.Equal(42, view.Get<Value>(created).Number);
+                    Assert.Equal(42, view.Read<Value>(created).Number);
 
                     retained = resolver;
                 }

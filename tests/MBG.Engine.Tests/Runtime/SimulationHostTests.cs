@@ -30,15 +30,15 @@ namespace MBG.Engine.Tests.Runtime
         {
             public int Ticks;
 
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
+            public void Tick(in TickSystemContext context)
             {
                 Ticks++;
             
-                foreach (var chunk in access.Query(query))
+                foreach (var chunk in context.World.Query(query))
                 {
-                    var positions = chunk.Get<Position>();
+                    var positions = chunk.Write<Position>();
                     var velocities = chunk.Read<Velocity>();
-                    for (int i = 0; i < chunk.Count; i++) positions[i].X += velocities[i].X * ctx.DeltaTime;
+                    for (int i = 0; i < chunk.Count; i++) positions[i].X += velocities[i].X * context.Time.DeltaTime;
                 }
             }
         }
@@ -49,12 +49,12 @@ namespace MBG.Engine.Tests.Runtime
             public Fixed64 LastPosition;
             public ulong LastTick;
 
-            public void Frame(ReadOnlyWorld world, in ClockSnapshot clock)
+            public void Frame(in FrameSystemContext context)
             {
                 Frames++;
 
-                LastPosition = world.Get<Position>(entity).X;
-                LastTick = clock.Current.Tick;
+                LastPosition = context.World.Read<Position>(entity).X;
+                LastTick = context.Time.Current.Tick;
             }
         }
 
@@ -99,10 +99,10 @@ namespace MBG.Engine.Tests.Runtime
 
         private sealed class Producer(EntityHandle entity, World owner) : ITickSystem
         {
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
+            public void Tick(in TickSystemContext context)
             {
-                access.Get<Position>(entity).X += Fixed64.One;
-                if (!world.Has<Marker>(entity)) commands.Add(entity, new Marker());
+                context.World.Write<Position>(entity).X += Fixed64.One;
+                if (!context.World.Has<Marker>(entity)) context.Commands.Add(entity, new Marker());
 
                 Assert.Null(typeof(CommandWriter).GetMethod("Playback"));
                 Assert.Throws<InvalidOperationException>(() => owner.CreateEntity());
@@ -116,13 +116,13 @@ namespace MBG.Engine.Tests.Runtime
             
             public bool FrameMarker;
 
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
+            public void Tick(in TickSystemContext context)
             {
-                TickMarkers.Add(world.Has<Marker>(entity));
-                Positions.Add(world.Get<Position>(entity).X);
+                TickMarkers.Add(context.World.Has<Marker>(entity));
+                Positions.Add(context.World.Read<Position>(entity).X);
             }
 
-            public void Frame(ReadOnlyWorld world, in ClockSnapshot clock) => FrameMarker = world.Has<Marker>(entity);
+            public void Frame(in FrameSystemContext context) => FrameMarker = context.World.Has<Marker>(entity);
         }
 
         [Fact]
@@ -189,11 +189,11 @@ namespace MBG.Engine.Tests.Runtime
         {
             public bool Fail = true;
             
-            public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx, CommandWriter commands, DeferredEntityResolver resolver)
+            public void Tick(in TickSystemContext context)
             {
                 if (!Fail) return;
                 
-                commands.CreateEntity();
+                context.Commands.CreateEntity();
                 throw new ArithmeticException();
             }
         }

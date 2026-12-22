@@ -13,7 +13,7 @@ namespace MBG.Engine.Ecs
         public int EntityCount => _entities.Count;
         public Archetype EmptyArchetype => _archetypes.Empty;
         public ReadOnlyWorld ReadOnly => new(this);
-        public WorldAccess Access => new(this);
+        public SystemWorld Access => new(this);
 
         internal WorldExecution Execution { get; } = new();
 

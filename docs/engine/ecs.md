@@ -128,11 +128,14 @@ Remove, Create, Destroy or Clear. Archetype component sets remain immutable.
 
 ## Access and queries
 
-`world.ReadOnly` exposes `EntityCount`, `IsAlive`, `Has<T>`, `ref readonly Get<T>`
-and read-only queries. It is a live view, not a snapshot. `world.Access` exposes
-`ref Get<T>` and writable queries, but no structural operations. Neither facade
+`world.ReadOnly` exposes `EntityCount`, `IsAlive`, `Has<T>`, `ref readonly Read<T>`
+and read-only queries. It is a live view, not a snapshot. `world.Access` returns
+`SystemWorld`, exposing `EntityCount`, `IsAlive`, `Has<T>`, `ref readonly Read<T>`,
+`ref Write<T>` and writable queries, but no structural operations. Neither facade
 exposes the owning World, EntityManager, Chunk, mutable entity handles or arrays.
-Missing components and dead handles cause Get to throw InvalidOperationException.
+There are no implicit conversions exposing the owning World. Create, Destroy,
+Add, Remove and Playback are not available through these views.
+Missing components and dead handles cause Read/Write to throw InvalidOperationException.
 
 Register filter types before building a query. Prepare it once and retain it:
 
@@ -156,8 +159,8 @@ iteration. Existing archetypes' current chunk lists are traversed each time, so
 new chunks and migrations are visible without rebuilding the query. Filters are
 evaluated per archetype, never per entity. Empty chunks are skipped.
 
-Read-only chunk views expose `ReadOnlySpan<T> Get<T>()`; writable views expose
-`Span<T> Get<T>()` and `ReadOnlySpan<T> Read<T>()`. Both expose read-only Entities,
+Read-only chunk views expose `ReadOnlySpan<T> Read<T>()`; writable views expose
+`Span<T> Write<T>()` and `ReadOnlySpan<T> Read<T>()`. Both expose read-only Entities,
 Count and Has<T>. Column spans cover occupied rows only. Missing columns throw.
 
 Use foreach, or dispose manually obtained enumerators with using/finally.
@@ -197,11 +200,11 @@ public sealed class MovementSystem
             .WithAll<Position>().WithAll<Velocity>().Build();
     }
 
-    public void Tick(WorldAccess access, float deltaTime)
+    public void Update(SystemWorld access, float deltaTime)
     {
         foreach (var chunk in access.Query(_moving))
         {
-            var positions = chunk.Get<Position>();
+            var positions = chunk.Write<Position>();
             var velocities = chunk.Read<Velocity>();
             for (int i = 0; i < chunk.Count; i++)
             {

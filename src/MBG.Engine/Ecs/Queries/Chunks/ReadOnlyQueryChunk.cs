@@ -37,7 +37,7 @@ namespace MBG.Engine.Ecs.Queries.Chunks
             return _chunk.Has<T>();
         }
 
-        public ReadOnlySpan<T> Get<T>() where T : unmanaged
+        public ReadOnlySpan<T> Read<T>() where T : unmanaged
         {
             _execution.ValidateQuery(_lease);
             return _chunk.GetSpan<T>();

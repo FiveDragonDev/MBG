@@ -15,8 +15,14 @@ dotnet test MBG.slnx -c Release --no-build
 dotnet run --project examples/MBG.Demo -c Release
 ```
 
-`MBG.Demo` is an empty console diagnostics entry point. `MBG.App` is an empty application
-entry point, and `MBG.Game` currently contains no gameplay implementation.
+`MBG.Demo` runs a continuous producer/consumer ECS simulation with a frame verifier;
+press Ctrl+C to stop. `MBG.App` is an empty application entry point, and `MBG.Game`
+currently contains no gameplay implementation.
+
+Systems implement `Tick(in TickSystemContext context)` or
+`Frame(in FrameSystemContext context)`. Tick uses `context.World` (`SystemWorld`)
+for explicit `Read<T>`/`Write<T>` access and `context.Commands` for deferred structural
+changes. Frame receives only `ReadOnlyWorld`. See the system integration guide below.
 
 Run the numeric benchmarks separately:
 

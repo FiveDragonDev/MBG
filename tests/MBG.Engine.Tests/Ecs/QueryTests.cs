@@ -82,7 +82,7 @@ namespace MBG.Engine.Tests.Ecs
                 chunks++;
 
                 Assert.Equal(2, chunk.Count);
-                Assert.Equal(chunk.Count, chunk.Get<Position>().Length);
+                Assert.Equal(chunk.Count, chunk.Read<Position>().Length);
                 Assert.Equal(chunk.Count, chunk.Entities.Length);
 
                 Assert.True(chunk.Has<Velocity>());
@@ -161,51 +161,63 @@ namespace MBG.Engine.Tests.Ecs
 
             var read = world.ReadOnly;
             var access = world.Access;
-            ref readonly var position = ref read.Get<Position>(entity);
-            access.Get<Position>(entity).X = 12;
+            ref readonly var position = ref read.Read<Position>(entity);
+            ref readonly var systemPosition = ref access.Read<Position>(entity);
+            access.Write<Position>(entity).X = 12;
 
             Assert.Equal(12, position.X);
+            Assert.Equal(12, systemPosition.X);
+            Assert.Equal(1, access.EntityCount);
+            Assert.True(access.IsAlive(entity));
+            Assert.True(access.Has<Position>(entity));
             Assert.True(read.IsAlive(entity));
             Assert.True(read.Has<Position>(entity));
 
             var query = world.CreateQueryBuilder().WithAll<Position>().WithAll<Velocity>().Build();
             foreach (var chunk in access.Query(query))
             {
-                var positions = chunk.Get<Position>();
+                var positions = chunk.Write<Position>();
                 var velocities = chunk.Read<Velocity>();
                 for (int i = 0; i < chunk.Count; i++) positions[i].X += velocities[i].X * 2;
             }
 
-            Assert.Equal(18, read.Get<Position>(entity).X);
-            Assert.Throws<InvalidOperationException>(() => access.Get<Frozen>(entity));
+            Assert.Equal(18, read.Read<Position>(entity).X);
+            Assert.Equal(18, systemPosition.X);
+            Assert.Throws<InvalidOperationException>(() => access.Write<Frozen>(entity));
+            Assert.Throws<InvalidOperationException>(() => access.Read<Frozen>(entity));
 
             world.DestroyEntity(entity);
-            Assert.Throws<InvalidOperationException>(() => access.Get<Position>(entity));
-            Assert.Throws<InvalidOperationException>(() => read.Get<Position>(entity));
+            Assert.Throws<InvalidOperationException>(() => access.Write<Position>(entity));
+            Assert.Throws<InvalidOperationException>(() => access.Read<Position>(entity));
+            Assert.Throws<InvalidOperationException>(() => read.Read<Position>(entity));
         }
 
         [Fact]
         public void PublicFacadesDoNotExposeStructuralOperationsOrMutableStorage()
         {
-            foreach (var type in new[] { typeof(ReadOnlyWorld), typeof(WorldAccess) })
+            foreach (var type in new[] { typeof(ReadOnlyWorld), typeof(SystemWorld) })
             {
                 Assert.Empty(type.GetFields());
                 Assert.Empty(type.GetConstructors());
 
-                foreach (string forbidden in new[] { "Create", "CreateEntity", "Destroy", "DestroyEntity", "Add", "Remove", "Clear", "GetRef", "TryGetLocation" })
+                foreach (string forbidden in new[] { "Create", "CreateEntity", "Destroy", "DestroyEntity", "Add", "Remove", "Clear", "GetRef", "TryGetLocation", "Playback", "op_Implicit" })
                     Assert.DoesNotContain(type.GetMethods(), method => method.Name == forbidden);
 
                 Assert.DoesNotContain(type.GetProperties(), property => property.PropertyType == typeof(World));
             }
 
-            var readReturn = typeof(ReadOnlyWorld).GetMethod("Get")!.ReturnParameter;
+            var readReturn = typeof(ReadOnlyWorld).GetMethod("Read")!.ReturnParameter;
 
             Assert.True(readReturn.ParameterType.IsByRef);
             Assert.NotEmpty(readReturn.GetRequiredCustomModifiers());
-            Assert.Empty(typeof(WorldAccess).GetMethod("Get")!.ReturnParameter.GetRequiredCustomModifiers());
+            Assert.NotEmpty(typeof(SystemWorld).GetMethod("Read")!.ReturnParameter.GetRequiredCustomModifiers());
+            Assert.Empty(typeof(SystemWorld).GetMethod("Write")!.ReturnParameter.GetRequiredCustomModifiers());
+            Assert.Null(typeof(ReadOnlyWorld).GetMethod("Write"));
+            Assert.Null(typeof(ReadOnlyQueryChunk).GetMethod("Write"));
 
-            Assert.Equal(typeof(ReadOnlySpan<>), typeof(ReadOnlyQueryChunk).GetMethod("Get")!.ReturnType.GetGenericTypeDefinition());
-            Assert.Equal(typeof(Span<>), typeof(WritableQueryChunk).GetMethod("Get")!.ReturnType.GetGenericTypeDefinition());
+            Assert.Equal(typeof(ReadOnlySpan<>), typeof(ReadOnlyQueryChunk).GetMethod("Read")!.ReturnType.GetGenericTypeDefinition());
+            Assert.Equal(typeof(ReadOnlySpan<>), typeof(WritableQueryChunk).GetMethod("Read")!.ReturnType.GetGenericTypeDefinition());
+            Assert.Equal(typeof(Span<>), typeof(WritableQueryChunk).GetMethod("Write")!.ReturnType.GetGenericTypeDefinition());
             Assert.Equal(typeof(ReadOnlySpan<EntityHandle>), typeof(WritableQueryChunk).GetProperty("Entities")!.PropertyType);
         }
 

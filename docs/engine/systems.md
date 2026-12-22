@@ -10,9 +10,8 @@ both interfaces must be registered in both lists to receive both callbacks.
 ## Contracts
 
 ```csharp
-void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx,
-    CommandWriter commands, DeferredEntityResolver resolver);
-void Frame(ReadOnlyWorld world, in ClockSnapshot clock);
+void Tick(in TickSystemContext context);
+void Frame(in FrameSystemContext context);
 ```
 
 Access views are in `MBG.Engine.Ecs.Access`, commands in
@@ -20,7 +19,16 @@ Access views are in `MBG.Engine.Ecs.Access`, commands in
 `MBG.Engine.Ecs.Commands.Deferred`. System interfaces are in
 `MBG.Engine.Scheduling.Systems`; time values are in `MBG.Engine.Timing.Ticks`.
 
-Tick systems modify component values through `WorldAccess` and record structural
+Both contexts are `readonly struct` values in `MBG.Engine.Scheduling.Systems`,
+passed by `in` without a separate heap allocation per callback.
+
+| Context | Properties |
+| --- | --- |
+| `TickSystemContext` | `World: SystemWorld`, `Time: TickContext`, `Commands: CommandWriter`, `CreatedEntities: DeferredEntityResolver` |
+| `FrameSystemContext` | `World: ReadOnlyWorld`, `Time: ClockSnapshot` |
+
+Tick systems modify component values through `context.World.Write<T>` or writable
+query chunks and read through `Read<T>`. They record structural
 changes through `CommandWriter`. The resolver exposes entity creation results
 from the previous tick. Frame systems receive a live read-only world view and an
 immutable clock snapshot. See [ECS integration](ecs-systems.md) for lifetimes,
@@ -61,17 +69,16 @@ sealed class InterpolatedMovementSystem : ITickSystem, IFrameSystem
     private Vec2Fix32 _current;
     private readonly Vec2Fix32 _velocity = Vec2Fix32.FromInt32(3, 0);
 
-    public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx,
-        CommandWriter commands, DeferredEntityResolver resolver)
+    public void Tick(in TickSystemContext context)
     {
         _previous = _current;
-        _current += _velocity * ctx.DeltaTime.ToFixed32();
+        _current += _velocity * context.Time.DeltaTime.ToFixed32();
     }
 
-    public void Frame(ReadOnlyWorld world, in ClockSnapshot clock)
+    public void Frame(in FrameSystemContext context)
     {
         RenderPosition = Vec2Fix32.Lerp(
-            _previous, _current, clock.Current.Alpha.ToFixed32());
+            _previous, _current, context.Time.Current.Alpha.ToFixed32());
     }
 }
 ```

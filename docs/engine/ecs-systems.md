@@ -9,15 +9,20 @@ state, and Scheduler owns the structural playback barrier and system-phase guard
 
 Contracts retain the existing Tick/Frame names:
 
-- ITickSystem.Tick(ReadOnlyWorld, WorldAccess, in TickContext, CommandWriter, DeferredEntityResolver)
-- IFrameSystem.Frame(ReadOnlyWorld, in ClockSnapshot)
+- `ITickSystem.Tick(in TickSystemContext context)`
+- `IFrameSystem.Frame(in FrameSystemContext context)`
+
+Both contexts are readonly structs with no separate heap allocation per invocation.
+Tick exposes `World: SystemWorld`, `Time: TickContext`, `Commands: CommandWriter`
+and `CreatedEntities: DeferredEntityResolver`. Frame exposes `World: ReadOnlyWorld`
+and `Time: ClockSnapshot`. The existing time types are reused.
 
 SequentialScheduler invokes systems in registration order. Register systems before
 execution. For each fixed tick Scheduler invokes **all tick systems, then Playback**
 of each registration's independent command buffer, in registration order.
 Value writes are immediately visible to later tick systems. Structural commands
 are invisible until the end of that tick, then visible to the next tick and frame.
-After zero or more ticks Host invokes frame systems once with a `ClockSnapshot`.
+After zero or more ticks Host invokes frame systems once with a `FrameSystemContext`.
 The host currently has no pause setting; see [clock behavior](README.md).
 
 World rejects structural operations and Playback during both system phases,
@@ -37,10 +42,10 @@ execution or registration during callbacks. Host rejects recursive Update.
 
 Each tick registration has a separate command buffer per world. The `CommandWriter`
 allows recording only: systems cannot call Playback, Clear or Resolve through it.
-Keep a `DeferredEntity` ticket returned by `commands.CreateEntity()` and use
-`resolver.TryResolve(ticket, out var entity)` during the next tick to obtain its
+Keep a `DeferredEntity` ticket returned by `context.Commands.CreateEntity()` and use
+`context.CreatedEntities.TryResolve(ticket, out var entity)` during the next tick to obtain its
 handle. All tick systems share the previous playback's creation results, including
-results from other registrations. Check `world.IsAlive(entity)` separately.
+results from other registrations. Check `context.World.IsAlive(entity)` separately.
 
 A ticket can be used as a command target only in the buffer and batch that created
 it. To refer to a previous tick's creation or another registration's entity,
@@ -97,15 +102,14 @@ public struct Velocity { public Fixed64 X; }
 
 public sealed class MovementSystem(Query moving) : ITickSystem
 {
-    public void Tick(ReadOnlyWorld world, WorldAccess access, in TickContext ctx,
-        CommandWriter commands, DeferredEntityResolver resolver)
+    public void Tick(in TickSystemContext context)
     {
-        foreach (var chunk in access.Query(moving))
+        foreach (var chunk in context.World.Query(moving))
         {
-            var positions = chunk.Get<Position>();
+            var positions = chunk.Write<Position>();
             var velocities = chunk.Read<Velocity>();
             for (int i = 0; i < chunk.Count; i++)
-                positions[i].X += velocities[i].X * ctx.DeltaTime;
+                positions[i].X += velocities[i].X * context.Time.DeltaTime;
         }
     }
 }
@@ -113,9 +117,9 @@ public sealed class MovementSystem(Query moving) : ITickSystem
 public sealed class PositionFrameSystem(EntityHandle entity) : IFrameSystem
 {
     public Fixed64 RenderPosition { get; private set; }
-    public void Frame(ReadOnlyWorld world, in ClockSnapshot clock)
+    public void Frame(in FrameSystemContext context)
     {
-        RenderPosition = world.Get<Position>(entity).X;
+        RenderPosition = context.World.Read<Position>(entity).X;
     }
 }
 ```

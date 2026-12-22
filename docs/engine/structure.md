@@ -14,7 +14,7 @@ src/MBG.Engine/
     World.cs                   World construction, registration and entity lifetimes
     World.Components.cs        Component access, addition and removal
     World.Migration.cs         Migration preparation, rollback and commit
-    Access/                    ReadOnlyWorld and WorldAccess views
+    Access/                    ReadOnlyWorld and SystemWorld views
     Entities/                  Handles, locations and entity lifetime storage
     Archetypes/                Canonical component sets and their registry
     Components/                Component IDs, metadata and storage factories
@@ -31,7 +31,7 @@ src/MBG.Engine/
       Recording/               Command records and typed command dispatch
       Deferred/                Deferred handles, resolver and creation results
   Runtime/                     Simulation host and execution settings
-  Scheduling/                  Scheduler and system contracts
+  Scheduling/                  Scheduler, system contracts and readonly contexts
   Timing/
     Sources/                   Real-time and manual time sources
     Ticks/                     Fixed-step clock and tick values

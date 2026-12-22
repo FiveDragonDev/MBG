@@ -58,7 +58,10 @@ namespace MBG.Engine.Scheduling
                     var resolver = state.Results.Resolver;
 
                     for (int i = 0; i < _tickSystems.Count; i++)
-                        _tickSystems[i].Tick(world.ReadOnly, world.Access, ctx, state.Buffers[i].Writer, resolver);
+                    {
+                        TickSystemContext context = new(world.Access, ctx, state.Buffers[i].Writer, resolver);
+                        _tickSystems[i].Tick(in context);
+                    }
                 }
                 finally
                 {
@@ -94,8 +97,9 @@ namespace MBG.Engine.Scheduling
 
             try
             {
+                FrameSystemContext context = new(world.ReadOnly, clock);
                 foreach (var system in _frameSystems)
-                    system.Frame(world.ReadOnly, clock);
+                    system.Frame(in context);
             }
             finally
             {

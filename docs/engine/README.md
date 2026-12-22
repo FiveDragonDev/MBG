@@ -23,6 +23,8 @@ The engine separates fixed-step state updates from frame updates. One `Simulatio
 | `TickRate` | Defines tick frequency and fixed step |
 | `TickContext` | Describes current simulation time |
 | `ClockSnapshot` | Immutable clock value passed to frame systems |
+| `TickSystemContext` | SystemWorld, TickContext time, command writer and deferred creation resolver |
+| `FrameSystemContext` | ReadOnlyWorld and ClockSnapshot time |
 | `SimulationPolicy` | Stores execution settings |
 | `SimulationHost` | Advances the clock and invokes the scheduler |
 | `IScheduler` | Controls system phases, calls and structural playback |
