@@ -46,8 +46,10 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 | [Engine/Scheduling](../../src/MBG.Engine/Scheduling) | Scheduler and system interfaces |
 | [Engine/Ecs](../../src/MBG.Engine/Ecs) | World, entity lifetimes, archetype storage, queries and commands |
 
-`MBG.Game` has no implementation; `MBG.App` has an empty entry point.
-`MBG.Demo` contains console diagnostics for timing and ECS behavior.
+`MBG.Game` provides position and velocity components, gravity and movement systems,
+and an `AddPhysics` builder extension. See the [game module guide](../game/README.md).
+`MBG.Game.Tests` references Game and uses the same test packages as Engine.Tests.
+`MBG.App` has an empty entry point. `MBG.Demo` prints a falling body's state.
 
 ## Execution chain
 

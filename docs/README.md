@@ -23,6 +23,7 @@ For API upgrades, see [migration](engine/migration.md).
 ## Geometry and execution
 
 - [Geometry queries](core/geometry/README.md) — primitive factories, intersections, tolerances, algorithms, edge cases.
+- [Game module](game/README.md) — movement, gravity, units and system registration.
 - [Clock and simulation loop](engine/README.md) — clock state, snapshots, update order, tick limit, timing error.
 - [Systems and scheduler](engine/systems.md) — call contracts, implementation example, state interpolation.
 - [ECS system integration](engine/ecs-systems.md) — command writers, deferred results, playback barriers, complete example.

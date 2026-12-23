@@ -13,15 +13,12 @@ dotnet restore MBG.slnx
 dotnet build MBG.slnx -c Release --no-restore
 dotnet test MBG.slnx -c Release --no-build
 dotnet run --project examples/MBG.Demo -c Release
-dotnet run --project examples/MBG.Demo -c Release --no-build -- --smoke 120
 ```
 
-`MBG.Demo` runs a continuous producer/consumer ECS simulation with a frame verifier;
-press Ctrl+C to stop. `--smoke N` runs N deterministic frames with a manual time
-source and one tick per frame, checks counts and producer/consumer totals, and
-prints `SMOKE PASS` on success (nonzero exit on failure).
-`MBG.App` is an empty application entry point, and `MBG.Game`
-currently contains no gameplay implementation.
+`MBG.Demo` runs a falling-body simulation and prints position and velocity;
+press Ctrl+C to stop. `MBG.App` is an empty application entry point.
+`MBG.Game` provides fixed-step movement and configurable gravity; see the
+[game module guide](docs/game/README.md) for setup and component semantics.
 
 Run the numeric benchmarks separately:
 
