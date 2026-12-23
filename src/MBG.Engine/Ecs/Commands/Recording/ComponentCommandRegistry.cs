@@ -11,16 +11,19 @@ namespace MBG.Engine.Ecs.Commands.Recording
             void Add(World world, EntityHandle entity, ReadOnlySpan<byte> payload);
             void Set(World world, EntityHandle entity, ReadOnlySpan<byte> payload);
             void Remove(World world, EntityHandle entity);
+
+            void AddTag(World world, EntityHandle entity);
         }
 
         private sealed class ComponentCommand<T> : IComponentCommand where T : unmanaged
         {
             public void Add(World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
                 world.Add(entity, MemoryMarshal.Read<T>(payload));
-
-            public void Remove(World world, EntityHandle entity) => world.Remove<T>(entity);
             public void Set(World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
                 world.Set(entity, MemoryMarshal.Read<T>(payload));
+            public void Remove(World world, EntityHandle entity) => world.Remove<T>(entity);
+            
+            public void AddTag(World world, EntityHandle entity) => world.AddTagType<T>(entity);
         }
 
         private readonly Dictionary<Type, int> _ids = [];
@@ -43,10 +46,13 @@ namespace MBG.Engine.Ecs.Commands.Recording
         public void Add(int id, World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
             _commands[id - 1].Add(world, entity, payload);
 
+        public void Set(int id, World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
+            _commands[id - 1].Set(world, entity, payload);
+
         public void Remove(int id, World world, EntityHandle entity) =>
             _commands[id - 1].Remove(world, entity);
 
-        public void Set(int id, World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
-            _commands[id - 1].Set(world, entity, payload);
+        public void AddTag(int id, World world, EntityHandle entity) =>
+            _commands[id - 1].AddTag(world, entity);
     }
 }

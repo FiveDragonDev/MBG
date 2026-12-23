@@ -47,6 +47,13 @@ Each host has its own gravity configuration.
 | `Position` without `Velocity` | Remains stationary |
 
 The tag opts into gravity; it is not a collider or a complete rigid-body model.
+`RigidbodyTag` implements `ITag`: it has no per-entity value or data column.
+Mixed creation with `new RigidbodyTag()` remains supported. Use
+`world.AddTag<RigidbodyTag>(entity)` and `world.RemoveTag<RigidbodyTag>(entity)`
+to change presence, or the corresponding `context.Commands` methods in tick
+systems. These are structural operations that can migrate entities. Test presence
+with `Has<RigidbodyTag>()` and filter with `WithAll`/`Without`; reading or writing
+a tag value is invalid. See [ECS tags](../engine/ecs.md#presence-only-tags).
 Gravity does not require position. Removing the tag stops acceleration but keeps
 the existing velocity; removing velocity stops movement.
 

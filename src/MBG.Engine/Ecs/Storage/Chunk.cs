@@ -1,5 +1,6 @@
 using MBG.Engine.Ecs.Archetypes;
 using MBG.Engine.Ecs.Entities;
+using MBG.Engine.Ecs.Components;
 
 namespace MBG.Engine.Ecs.Storage
 {
@@ -17,6 +18,7 @@ namespace MBG.Engine.Ecs.Storage
         internal int AvailableIndex { get; set; } = -1;
 
         private readonly Dictionary<Type, ComponentColumn> _byType = [];
+        private readonly Dictionary<int, ComponentColumn> _byId = [];
         private readonly EntityHandle[] _entities;
         private readonly ComponentColumn[] _columns;
 
@@ -27,21 +29,24 @@ namespace MBG.Engine.Ecs.Storage
 
             Archetype = archetype;
             _entities = new EntityHandle[capacity];
-            _columns = new ComponentColumn[archetype.ComponentTypes.Length];
+            _columns = new ComponentColumn[archetype.ComponentTypes.Count(info => !info.IsTag)];
 
-            for (int i = 0; i < _columns.Length; i++)
+            int i = 0;
+            foreach (var info in archetype.ComponentTypes)
             {
-                var info = archetype.ComponentTypes[i];
+                if (info.IsTag) continue;
                 var column = info.CreateColumn(capacity);
 
-                _columns[i] = column;
+                _columns[i++] = column;
                 _byType.Add(info.RuntimeType, column);
+                _byId.Add(info.ComponentTypeId, column);
             }
         }
 
         /// <summary>The reference is valid only until the next structural change.</summary>
         internal ref T GetRef<T>(int row) where T : unmanaged
         {
+            ComponentContract<T>.RequireValue();
             ValidateRow(row);
             
             if (!_byType.TryGetValue(typeof(T), out var column))
@@ -62,10 +67,16 @@ namespace MBG.Engine.Ecs.Storage
             return row;
         }
 
-        internal bool Has<T>() where T : unmanaged => _byType.ContainsKey(typeof(T));
+        internal bool Has<T>() where T : unmanaged
+        {
+            foreach (var info in Archetype.ComponentTypes)
+                if (info.RuntimeType == typeof(T)) return true;
+            return false;
+        }
 
         internal Span<T> GetSpan<T>() where T : unmanaged
         {
+            ComponentContract<T>.RequireValue();
             if (!_byType.TryGetValue(typeof(T), out var column))
                 throw new InvalidOperationException("The archetype does not contain this component.");
             return ((ComponentColumn<T>)column).GetSpan(Count);
@@ -98,12 +109,11 @@ namespace MBG.Engine.Ecs.Storage
             if (!ReferenceEquals(Archetype.Registry, destination.Archetype.Registry))
                 throw new ArgumentException("Chunks must belong to the same archetype registry.", nameof(destination));
 
-            int sourceIndex = Archetype.ComponentIds.BinarySearch(componentTypeId);
-            int destinationIndex = destination.Archetype.ComponentIds.BinarySearch(componentTypeId);
-            if (sourceIndex < 0 || destinationIndex < 0)
+            if (!_byId.TryGetValue(componentTypeId, out var sourceColumn) ||
+                !destination._byId.TryGetValue(componentTypeId, out var destinationColumn))
                 throw new ArgumentException("Both chunks must contain the component.", nameof(componentTypeId));
 
-            _columns[sourceIndex].CopyTo(sourceRow, destination._columns[destinationIndex], destinationRow);
+            sourceColumn.CopyTo(sourceRow, destinationColumn, destinationRow);
         }
 
         private void ValidateRow(int row)

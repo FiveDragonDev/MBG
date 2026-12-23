@@ -7,16 +7,19 @@ namespace MBG.Engine.Ecs.Components
     {
         public int ComponentTypeId { get; }
         public Type RuntimeType { get; }
+        /// <summary>Managed value size in bytes; zero for presence-only tags.</summary>
         public int Size { get; }
+        public bool IsTag { get; }
 
-        internal ComponentTypeInfo(int componentTypeId, Type runtimeType, int size)
+        internal ComponentTypeInfo(int componentTypeId, Type runtimeType, int size, bool isTag)
         {
             ComponentTypeId = componentTypeId;
             RuntimeType = runtimeType;
             Size = size;
+            IsTag = isTag;
         }
 
-        /// <summary>Creates a zero-initialized array of the registered unmanaged type.</summary>
+        /// <summary>Creates a zero-initialized component array. Tags throw InvalidOperationException.</summary>
         public abstract Array CreateStorage(int capacity);
 
         internal abstract ComponentColumn CreateColumn(int capacity);

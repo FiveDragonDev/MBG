@@ -7,16 +7,21 @@ namespace MBG.Engine.Ecs.Components
     public sealed class ComponentRegistry
     {
         private sealed class TypeInfo<T>(int id) :
-            ComponentTypeInfo(id, typeof(T), Unsafe.SizeOf<T>())
+            ComponentTypeInfo(id, typeof(T), ComponentContract<T>.IsTag ? 0 : Unsafe.SizeOf<T>(), ComponentContract<T>.IsTag)
             where T : unmanaged
         {
             public override Array CreateStorage(int capacity)
             {
+                ComponentContract<T>.RequireValue();
                 ArgumentOutOfRangeException.ThrowIfNegative(capacity);
                 return new T[capacity];
             }
 
-            internal override ComponentColumn CreateColumn(int capacity) => new ComponentColumn<T>(capacity);
+            internal override ComponentColumn CreateColumn(int capacity)
+            {
+                ComponentContract<T>.RequireValue();
+                return new ComponentColumn<T>(capacity);
+            }
         }
 
         public int Count => _types.Count;
@@ -29,6 +34,7 @@ namespace MBG.Engine.Ecs.Components
         {
             if (_byType.TryGetValue(typeof(T), out var existing)) return existing.ComponentTypeId;
 
+            ComponentContract<T>.Validate();
             int id = checked(_types.Count + 1);
             _types.EnsureCapacity(id);
 

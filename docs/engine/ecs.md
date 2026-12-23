@@ -28,6 +28,77 @@ a world ID, so passing a foreign handle cannot reliably be detected.
 `Set` replaces an existing value and is not structural. `CommandWriter.Set` defers
 that replacement until playback, whereas `SystemWorld.Set` applies it immediately.
 
+## Presence-only tags
+
+A data component is any unmanaged type with per-entity values. A tag is an
+unmanaged type implementing `MBG.Engine.Ecs.ITag`, with no instance fields:
+
+```csharp
+public readonly struct RigidbodyTag : ITag { }
+public readonly struct Disabled : ITag { }
+```
+
+Private fields and auto-property backing fields are also prohibited; static
+members are allowed. Invalid tags throw `ArgumentException` before registration.
+Classification depends on `ITag`, not struct size or the registration API:
+an ordinary one-byte component still has a data column.
+
+Tags share component IDs, archetype signatures and query caches with data
+components. `ComponentTypeInfo.IsTag` identifies them, and `Size` is zero for tags
+(the managed value size for components). `CreateStorage` throws
+`InvalidOperationException` for tags. Chunks contain no tag arrays or tag columns;
+presence is represented by the archetype itself.
+
+```csharp
+var entity = world.Create(new Velocity { X = 2 }, new RigidbodyTag());
+var tagOnly = world.Create(new Disabled());
+world.AddTag<Disabled>(entity);
+bool disabled = world.Has<Disabled>(entity);
+world.RemoveTag<Disabled>(entity); // Remove<Disabled> is also supported
+
+var falling = QueryDescription.Create()
+    .WithAll<RigidbodyTag>().WithAll<Velocity>().Without<Disabled>().Build();
+foreach (var chunk in world.ReadOnly.Query(falling))
+{
+    bool rigidbody = chunk.Has<RigidbodyTag>();
+    var velocities = chunk.Read<Velocity>();
+}
+```
+
+Typed creation accepts mixtures of tags and components (up to three distinct
+types); tags select the archetype but have no value initialization. Creating from
+a prepared archetype containing tags, including tag-only archetypes, also works.
+`RegisterComponent<Tag>()` uses the same registry and validation.
+
+`AddTag<T>` and `RemoveTag<T>` require `where T : unmanaged, ITag`.
+Adding to a dead entity or adding an already present tag throws
+`InvalidOperationException`. Removing from a dead entity or removing an absent
+tag returns false and does not register unknown types. Adding/removing a tag is a
+structural operation: it may migrate the entity and invalidate component refs and
+locations, and is forbidden during query iteration.
+
+Tags have no individual values: `Read<Tag>`, `Write<Tag>` and `Set<Tag>` throw
+`InvalidOperationException`, including through world facades and query chunks.
+`Add(entity, tagValue)` throws with guidance to use `AddTag<T>()` instead.
+There are no dummy refs or spans.
+
+`CommandBuffer` and `CommandWriter` expose `AddTag<T>` and `RemoveTag<T>` for both
+`EntityHandle` and `DeferredEntity`, returning void like other structural commands.
+Tag addition/removal records no value payload. Use `context.Commands` from tick
+systems, including during iteration:
+
+```csharp
+var pending = commands.Create(new Velocity(), new RigidbodyTag());
+commands.AddTag<Disabled>(pending);
+commands.RemoveTag<Disabled>(pending);
+commands.Playback();
+```
+
+Deferred `Add` and `Set` with tag values fail during recording, preserving pending
+commands and completed creation results. Invalid tags and duplicate creation types
+are also rejected before recording. Playback order and failure semantics are the
+same as for ordinary component operations.
+
 ## Deferred structural commands
 
 `MBG.Engine.Ecs.Commands.CommandBuffer` binds to a World at construction. Independent
@@ -42,7 +113,7 @@ commands.Playback();
 EntityHandle entity = commands.Resolve(pending);
 ```
 
-`Destroy`, `Add<T>`, `Set<T>` and `Remove<T>` accept either EntityHandle or DeferredEntity.
+`Destroy`, `Add<T>`, `Set<T>`, `Remove<T>`, `AddTag<T>` and `RemoveTag<T>` accept either EntityHandle or DeferredEntity.
 `Set` copies its value when recorded and replaces an existing component only on playback.
 Recording does not change World, even when a component type is new. Buffers keep
 their own unmanaged type descriptors and copy payload bytes at recording time.
@@ -138,15 +209,16 @@ not change the handle, generation or entity count.
 ## Storage and migration
 
 Chunks use fixed-capacity managed SoA arrays. Every occupied row has a handle and
-one value in each component column. Only World coordinates structural changes;
+one value in each data-component column. Tags remain in the archetype's type set
+but have no columns; column lookup uses a separate type-ID mapping. Only World coordinates structural changes;
 chunk insertion, removal and column-copy methods are internal.
 Raw `Chunk.GetRef` is internal as well: use `World.Read`/`Write` or query views.
 Public archetypes, chunk metadata and entity locations are low-level diagnostics;
 application systems should query through their context instead.
 
 Migration prepares the destination archetype and chunk before touching source
-data. It appends a destination row, copies common components by type ID and writes
-the added value. A copy/write exception removes the appended row. The original
+data. It appends a destination row, copies common data components by type ID and writes
+the added value, if any. Tags require no copying. A copy/write exception removes the appended row. The original
 entity and its location remain intact. Newly allocated empty archetypes/chunks or
 registered component metadata may remain cached after an unsuccessful operation.
 

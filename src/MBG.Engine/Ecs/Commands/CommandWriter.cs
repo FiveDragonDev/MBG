@@ -35,5 +35,11 @@ namespace MBG.Engine.Ecs.Commands
 
         public void Remove<T>(EntityHandle entity) where T : unmanaged => _buffer.Remove<T>(entity);
         public void Remove<T>(DeferredEntity entity) where T : unmanaged => _buffer.Remove<T>(entity);
+
+        public void AddTag<T>(EntityHandle entity) where T : unmanaged, ITag => _buffer.AddTag<T>(entity);
+        public void AddTag<T>(DeferredEntity entity) where T : unmanaged, ITag => _buffer.AddTag<T>(entity);
+
+        public void RemoveTag<T>(EntityHandle entity) where T : unmanaged, ITag => _buffer.RemoveTag<T>(entity);
+        public void RemoveTag<T>(DeferredEntity entity) where T : unmanaged, ITag => _buffer.RemoveTag<T>(entity);
     }
 }

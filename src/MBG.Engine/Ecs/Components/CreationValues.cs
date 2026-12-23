@@ -13,7 +13,7 @@ namespace MBG.Engine.Ecs.Components
     {
         private readonly T1 _first = first;
 
-        public readonly void Validate() { }
+        public readonly void Validate() => ComponentContract<T1>.Validate();
 
         public readonly int Register(World world, Span<int> ids)
         {
@@ -21,7 +21,10 @@ namespace MBG.Engine.Ecs.Components
             return 1;
         }
 
-        public readonly void Initialize(World world, EntityHandle entity) => world.Set(entity, _first);
+        public readonly void Initialize(World world, EntityHandle entity)
+        {
+            if (!ComponentContract<T1>.IsTag) world.Set(entity, _first);
+        }
     }
 
     internal readonly struct CreationValues<T1, T2>(T1 first, T2 second) : ICreationValues
@@ -34,6 +37,8 @@ namespace MBG.Engine.Ecs.Components
         {
             if (typeof(T1) == typeof(T2))
                 throw new ArgumentException("Creation requires distinct component types.");
+            ComponentContract<T1>.Validate();
+            ComponentContract<T2>.Validate();
         }
 
         public readonly int Register(World world, Span<int> ids)
@@ -45,8 +50,8 @@ namespace MBG.Engine.Ecs.Components
 
         public readonly void Initialize(World world, EntityHandle entity)
         {
-            world.Set(entity, _first);
-            world.Set(entity, _second);
+            if (!ComponentContract<T1>.IsTag) world.Set(entity, _first);
+            if (!ComponentContract<T2>.IsTag) world.Set(entity, _second);
         }
     }
 
@@ -61,6 +66,9 @@ namespace MBG.Engine.Ecs.Components
         {
             if (typeof(T1) == typeof(T2) || typeof(T1) == typeof(T3) || typeof(T2) == typeof(T3))
                 throw new ArgumentException("Creation requires distinct component types.");
+            ComponentContract<T1>.Validate();
+            ComponentContract<T2>.Validate();
+            ComponentContract<T3>.Validate();
         }
 
         public readonly int Register(World world, Span<int> ids)
@@ -73,9 +81,9 @@ namespace MBG.Engine.Ecs.Components
 
         public readonly void Initialize(World world, EntityHandle entity)
         {
-            world.Set(entity, _first);
-            world.Set(entity, _second);
-            world.Set(entity, _third);
+            if (!ComponentContract<T1>.IsTag) world.Set(entity, _first);
+            if (!ComponentContract<T2>.IsTag) world.Set(entity, _second);
+            if (!ComponentContract<T3>.IsTag) world.Set(entity, _third);
         }
     }
 }

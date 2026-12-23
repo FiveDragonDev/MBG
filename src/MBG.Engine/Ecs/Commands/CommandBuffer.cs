@@ -61,6 +61,12 @@ namespace MBG.Engine.Ecs.Commands
         public void Destroy(EntityHandle entity) => Record(CommandKind.Destroy, entity, -1, 0);
         public void Destroy(DeferredEntity entity) => Record(CommandKind.Destroy, default, RequirePending(entity), 0);
 
+        public void Add<T>(EntityHandle entity, in T value) where T : unmanaged => RecordValue(CommandKind.Add, entity, -1, value);
+        public void Add<T>(DeferredEntity entity, in T value) where T : unmanaged => RecordValue(CommandKind.Add, default, RequirePending(entity), value);
+
+        public void Set<T>(EntityHandle entity, in T value) where T : unmanaged => RecordValue(CommandKind.Set, entity, -1, value);
+        public void Set<T>(DeferredEntity entity, in T value) where T : unmanaged => RecordValue(CommandKind.Set, default, RequirePending(entity), value);
+
         public void Remove<T>(EntityHandle entity) where T : unmanaged => Record(CommandKind.Remove, entity, -1, _types.GetId<T>());
         public void Remove<T>(DeferredEntity entity) where T : unmanaged
         {
@@ -68,10 +74,20 @@ namespace MBG.Engine.Ecs.Commands
             Record(CommandKind.Remove, default, index, _types.GetId<T>());
         }
 
-        public void Add<T>(EntityHandle entity, in T value) where T : unmanaged => RecordValue(CommandKind.Add, entity, -1, value);
-        public void Add<T>(DeferredEntity entity, in T value) where T : unmanaged => RecordValue(CommandKind.Add, default, RequirePending(entity), value);
-        public void Set<T>(EntityHandle entity, in T value) where T : unmanaged => RecordValue(CommandKind.Set, entity, -1, value);
-        public void Set<T>(DeferredEntity entity, in T value) where T : unmanaged => RecordValue(CommandKind.Set, default, RequirePending(entity), value);
+        public void AddTag<T>(EntityHandle entity) where T : unmanaged, ITag
+        {
+            ComponentContract<T>.Validate();
+            Record(CommandKind.AddTag, entity, -1, _types.GetId<T>());
+        }
+        public void AddTag<T>(DeferredEntity entity) where T : unmanaged, ITag
+        {
+            int index = RequirePending(entity);
+            ComponentContract<T>.Validate();
+            Record(CommandKind.AddTag, default, index, _types.GetId<T>());
+        }
+
+        public void RemoveTag<T>(EntityHandle entity) where T : unmanaged, ITag => Remove<T>(entity);
+        public void RemoveTag<T>(DeferredEntity entity) where T : unmanaged, ITag => Remove<T>(entity);
 
         /// <summary>Returns the created handle, even if a later command destroyed it. Check World.IsAlive separately.</summary>
         public bool TryResolve(DeferredEntity entity, out EntityHandle handle)
@@ -109,7 +125,7 @@ namespace MBG.Engine.Ecs.Commands
                             $"DeferredEntity(epoch={_epoch}, index={command.DeferredIndex}), Entity={_results[command.DeferredIndex]}" :
                             $"Entity={command.Entity}";
 
-                        string component = command.Kind is CommandKind.Add or CommandKind.Set or CommandKind.Remove ?
+                        string component = command.Kind is CommandKind.Add or CommandKind.Set or CommandKind.Remove or CommandKind.AddTag ?
                             $", ComponentTypeId={command.ComponentId} (buffer-local)" : string.Empty;
 
                         throw new InvalidOperationException($"Playback command index={index}, operation={command.Kind}, {target}{component} failed.", exception);
@@ -168,11 +184,13 @@ namespace MBG.Engine.Ecs.Commands
                     _types.Add(command.ComponentId, _world, entity, _payload.AsSpan(command.PayloadOffset));
                     break;
 
-                case CommandKind.Remove: _types.Remove(command.ComponentId, _world, entity); break;
-
                 case CommandKind.Set:
                     _types.Set(command.ComponentId, _world, entity, _payload.AsSpan(command.PayloadOffset));
                     break;
+
+                case CommandKind.Remove: _types.Remove(command.ComponentId, _world, entity); break;
+
+                case CommandKind.AddTag: _types.AddTag(command.ComponentId, _world, entity); break;
 
                 default: throw new InvalidOperationException("Unknown command kind.");
             }
@@ -188,6 +206,7 @@ namespace MBG.Engine.Ecs.Commands
 
         private void RecordValue<T>(CommandKind kind, EntityHandle entity, int deferredIndex, in T value) where T : unmanaged
         {
+            ComponentContract<T>.RequireValue();
             int id = _types.GetId<T>();
             int size = Unsafe.SizeOf<T>();
 

@@ -12,9 +12,9 @@ namespace MBG.Engine.Ecs
             int row = target.Add(entity);
             try
             {
-                foreach (int id in source.Chunk!.Archetype.ComponentIds)
-                    if (target.Archetype.Signature.Contains(id))
-                        source.Chunk.CopyComponentTo(id, source.Row, target, row);
+                foreach (var info in source.Chunk!.Archetype.ComponentTypes)
+                    if (!info.IsTag && target.Archetype.Signature.Contains(info.ComponentTypeId))
+                        source.Chunk.CopyComponentTo(info.ComponentTypeId, source.Row, target, row);
                 return row;
             }
             catch
