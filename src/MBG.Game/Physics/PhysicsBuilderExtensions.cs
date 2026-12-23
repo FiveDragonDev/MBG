@@ -7,14 +7,15 @@ namespace MBG.Game.Physics
 {
     public static class PhysicsBuilderExtensions
     {
-        /// <summary>Registers gravity in meters per second squared, followed by movement.
-        /// Register other velocity-changing systems before this pair and presentation systems after it.</summary>
+        /// <summary>Registers gravity in meters per second squared, movement, then collision resolution.
+        /// Register other velocity-changing systems before physics and presentation systems after it.</summary>
         public static SimulationHostBuilder AddPhysics(this SimulationHostBuilder builder, Vec2Fix32 gravity)
         {
             ArgumentNullException.ThrowIfNull(builder);
             return builder
                 .AddSystem(new GravitySystem(gravity))
-                .AddSystem(new MovementSystem());
+                .AddSystem(new MovementSystem())
+                .AddSystem(new CollisionsResolverSystem());
         }
     }
 }

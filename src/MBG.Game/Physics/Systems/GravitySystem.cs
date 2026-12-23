@@ -1,5 +1,4 @@
-﻿using MBG.Core.Mathematics.FixedPoint;
-using MBG.Core.Mathematics.Vectors;
+﻿using MBG.Core.Mathematics.Vectors;
 using MBG.Engine.Ecs.Queries;
 using MBG.Engine.Scheduling.Systems;
 using MBG.Game.Physics.Components;

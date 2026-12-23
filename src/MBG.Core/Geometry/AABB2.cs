@@ -2,12 +2,20 @@
 using MBG.Core.Mathematics.Vectors;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace MBG.Core.Geometry
 {
     /// <summary>An axis-aligned rectangle represented by its inclusive minimum and maximum corners.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = ByteSize)]
     public readonly struct AABB2 : IEquatable<AABB2>
     {
+        #region Constants
+
+        public const int ByteSize = 2 * Vec2Fix32.ByteSize;
+
+        #endregion
+
         #region Values
 
         public static readonly AABB2 Empty = new(Vec2Fix32.MaxValue, Vec2Fix32.MinValue);

@@ -15,9 +15,9 @@ dotnet test MBG.slnx -c Release --no-build
 dotnet run --project examples/MBG.Demo -c Release
 ```
 
-`MBG.Demo` runs a falling-body simulation and prints position and velocity;
+`MBG.Demo` drops a circle onto a box floor and prints position and velocity;
 press Ctrl+C to stop. `MBG.App` is an empty application entry point.
-`MBG.Game` provides fixed-step movement and configurable gravity; see the
+`MBG.Game` provides fixed-step movement, configurable gravity, and box/circle collisions; see the
 [game module guide](docs/game/README.md) for setup and component semantics.
 
 Run the numeric benchmarks separately:
