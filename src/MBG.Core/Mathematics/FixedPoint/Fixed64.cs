@@ -445,6 +445,7 @@ namespace MBG.Core.Mathematics.FixedPoint
 
         public override string ToString() => ToDecimal().ToString("G", CultureInfo.InvariantCulture);
         public string ToString(string? format, IFormatProvider? formatProvider) => ToDecimal().ToString(format, formatProvider);
+        public string ToString(string? format) => ToDecimal().ToString(format, null);
 
         public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider) =>
             ToDecimal().TryFormat(destination, out charsWritten, format, provider);

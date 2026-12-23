@@ -83,6 +83,9 @@ namespace MBG.Core.Tests.Mathematics
                 expected = left.Select(v => v * Fixed32.Half).ToArray();
                 Vec2Fix32Batch.Scale(left, Fixed32.Half, left);
                 Assert.Equal(expected, left);
+                expected = left.Zip(right, (a, b) => a + b * Fixed32.Half).ToArray();
+                Vec2Fix32Batch.AddScaled(left, right, Fixed32.Half, left);
+                Assert.Equal(expected, left);
                 Vec2Fix32Batch.Lerp(left, right, Norm16.One, left);
                 Assert.Equal(right, left);
             }

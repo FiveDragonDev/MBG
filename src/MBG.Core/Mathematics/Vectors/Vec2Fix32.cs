@@ -505,7 +505,9 @@ namespace MBG.Core.Mathematics.Vectors
 
         #region Parsing / Formatting
 
-        public override string ToString() => $"({X.ToString("G", CultureInfo.InvariantCulture)}, {Y.ToString("G", CultureInfo.InvariantCulture)})";
+        public override string ToString() => ToString("G", CultureInfo.InvariantCulture);
+        public string ToString(string? format, IFormatProvider? provider) => $"({X.ToString(format, provider)}, {Y.ToString(format, provider)})";
+        public string ToString(string? format) => ToString(format, null);
 
         #endregion
     }
