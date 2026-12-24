@@ -4,7 +4,7 @@
 
 ## Project references
 
-An arrow points from a project to a project it references directly:
+An arrow points denotes a `ProjectReference`:
 
 ```mermaid
 flowchart TB
@@ -16,15 +16,14 @@ flowchart TB
     EngineTests["MBG.Engine.<br/>Tests"]
 
     Game["MBG.Game"]
+    GameTests["MBG.Game.Tests"]
 
     App["MBG.App"]
     Demo["MBG.Demo"]
 
-    CoreTests & CoreBenchmarks --> Core
-    Engine --> Core
-    EngineTests --> Engine
-    Game --> Core & Engine
-    App & Demo --> Core & Engine & Game
+    Core --> CoreTests & Engine & CoreBenchmarks
+    Engine --> EngineTests & Game
+    Game --> App & Demo & GameTests
 ```
 
 All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG.Core` and `MBG.Engine` have no external package dependencies.
