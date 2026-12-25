@@ -49,15 +49,26 @@ Squared distances often suffice for comparisons. `Fixed64` also has a finite ran
 
 ### Batch operations and SIMD
 
-`Vec2Fix32Batch` exposes `Add`, `Subtract`, `Scale`, and `Lerp` over
+`Vec2Fix32Batch` exposes `Add`, `Subtract`, `Scale`, `AddScaled`, and `Lerp` over
 `ReadOnlySpan<Vec2Fix32>` inputs and a `Span<Vec2Fix32>` destination, without allocations.
 Add/subtract use `Vector<int>` when hardware acceleration is available, preserving
-scalar wrapping semantics, with a scalar tail/fallback. Scale and Lerp currently
-provide scalar reference paths for future optimization.
+scalar wrapping semantics, with a scalar tail/fallback. Scale and AddScaled share
+an AVX2 Q16.16 multiplication kernel with `FixedBatch`. Lerp uses the scalar path.
+
+`GetLengths64(source, destination)` computes exact wide lengths, using AVX2 for
+the squared components and an integer square root for each result.
+`GetDistances64(left, right, destination)` uses scalar wide differences and integer
+square roots, including at extreme coordinates. Both write `Fixed64` results.
+
+`FixedBatch` (in `MBG.Core.Mathematics.FixedPoint`) provides batch Add/Subtract for
+`Fixed32` and `Fixed64`, plus Scale/AddScaled for `Fixed32`, with wrapping semantics.
+Batch implementations live together in `src/MBG.Core/Mathematics/Batch`; public
+namespaces remain alongside their corresponding numeric types.
 
 Input lengths must match. The destination must be large enough; its extra elements
 are untouched. Exact in-place writes are supported. Shifted input/output overlaps
-are rejected before any writes. The implementation uses the existing sequential
+are rejected before any writes. Reinterpreted in-place output requires equal element
+sizes (as with `Vec2Fix32` and `Fixed64`). The implementation uses the existing sequential
 8-byte vector layout, so contiguous ECS component spans can use the same API.
 
 ```csharp

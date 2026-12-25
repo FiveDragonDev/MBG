@@ -14,7 +14,7 @@ namespace MBG.Demo
 {
     internal sealed class DemoViewSystem : IFrameSystem
     {
-        private static readonly QueryDescription Positions = QueryDescription.Create()
+        private static readonly QueryDescription Moving = QueryDescription.Create()
             .WithAll<Position>()
             .WithAll<Velocity>()
             .Build();
@@ -23,7 +23,7 @@ namespace MBG.Demo
         {
             var t = ctx.Time.SimulationTime.Elapsed;
 
-            foreach (var c in ctx.World.Query(Positions))
+            foreach (var c in ctx.World.Query(Moving))
             {
                 var e = c.Entities;
                 var p = c.Read<Position>();
@@ -64,6 +64,7 @@ namespace MBG.Demo
                 while (!stop.IsSet)
                 {
                     host.Update();
+
                     stop.Wait(32);
                 }
 
