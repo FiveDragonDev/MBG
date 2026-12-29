@@ -17,8 +17,8 @@ dotnet run --project examples/MBG.Demo -c Release
 ```
 
 The solution includes the Core and Engine test projects. The demo requires a
-desktop session and an OpenGL 3.3 driver. It opens an 800 × 600 window, draws an
-indexed triangle, prints window event types, and exits when the window closes.
+desktop session and an OpenGL 3.3 driver. It opens an 800 × 600 window, draws a
+textured quad using two indexed triangles, and exits when the window closes.
 Its entry point currently ignores command-line arguments. `MBG.App` has an empty
 entry point.
 
@@ -37,8 +37,8 @@ dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
 | `MBG.Game` | Position/velocity components, gravity, movement, discrete box/circle collision resolution |
 | `MBG.Platform` | GLFW initialization, window lifetime, event pumping and window event queues |
 | `MBG.Graphics` | Device/resource ownership, vertex layouts, pipelines, command recording and presentation sequencing |
-| `MBG.Graphics.Backend.OpenGL` | OpenGL context configuration, buffers, GLSL programs and indexed triangle execution |
-| `MBG.Demo` | Window/device setup, shader and buffer creation, rendering loop |
+| `MBG.Graphics.Backend.OpenGL` | OpenGL context configuration, buffers, textures, GLSL programs and indexed triangle execution |
+| `MBG.Demo` | Window/device setup, shader, buffer and texture creation, rendering loop |
 
 See [project references and packages](docs/architecture/README.md).
 
@@ -68,7 +68,7 @@ then call `GLGraphicsDevice.CreateGLDevice(window)`. For each frame:
 ```text
 ProcessEvents → PollEvents → read framebuffer dimensions
 Resize target → CreateCommandEncoder → BeginRenderPass
-Clear → SetPipeline → SetVertexBuffer → SetIndexBuffer → DrawIndexed
+Clear → SetPipeline → SetTexture → SetVertexBuffer → SetIndexBuffer → DrawIndexed
 EndRenderPass → Finish → Submit → Present
 ```
 

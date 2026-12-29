@@ -59,12 +59,12 @@ are also reachable transitively. The benchmark project is not in `MBG.slnx`.
 | [Motion and physics](../../src/MBG.Game) | Components, batched integration and pairwise contact resolution |
 | [Graphics](../../src/MBG.Graphics) | Resource ownership, pipeline descriptors and command recording |
 | [OpenGL backend](../../src/MBG.Graphics.Backend.OpenGL) | Native resource allocation, context access and rendering |
-| [Platform/Windows](../../src/MBG.Platform/Windows) | Window interfaces, GLFW implementation and queued events |
+| [Platform/Windowing](../../src/MBG.Platform/Windowing) | Window interfaces, GLFW implementation and queued events |
 
 `MBG.Game` provides position and velocity components, gravity and movement systems,
 and an `AddPhysics` builder extension. See [motion and collisions](../game/README.md).
-`MBG.App` has an empty entry point. `MBG.Demo` renders a triangle and logs window
-event types; it does not parse command-line arguments. The repository contains
+`MBG.App` has an empty entry point. `MBG.Demo` renders a textured quad and drains
+window events without logging them; it does not parse command-line arguments. The repository contains
 Core and Engine test projects, plus the separate numeric benchmark project.
 
 `MBG.Graphics` is independent of windowing and native graphics packages. Its device

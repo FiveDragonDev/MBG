@@ -90,4 +90,4 @@ window lifetime; retaining the native pointer does not extend that lifetime.
 Native window hints are reset for each creation, then the optional configuration
 callback runs, followed by the mode/visibility/resizability hints.
 
-Source: [window contracts and GLFW implementation](../../src/MBG.Platform/Windows).
+Source: [window contracts and GLFW implementation](../../src/MBG.Platform/Windowing).
