@@ -45,7 +45,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         private GLGraphicsDevice(GLFWWindow window)
         {
             _window = window;
-            if (GLFW.GetWindowAttrib(window.NativeHandle, GLFW.GLFW_CLIENT_API) != GLFW.GLFW_OPENGL_API)
+            if (GLFW.GetWindowAttrib(window.Handle, GLFW.GLFW_CLIENT_API) != GLFW.GLFW_OPENGL_API)
                 throw new ArgumentException("Create this window using GLGraphicsDevice.ConfigureWindow.", nameof(window));
 
             MakeCurrent();
@@ -107,7 +107,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         void IGraphicsDeviceBackend.Present(PresentMode mode)
         {
             GLFW.SwapInterval(mode == PresentMode.VSync ? 1 : 0);
-            GLFW.SwapBuffers(_window.NativeHandle);
+            GLFW.SwapBuffers(_window.Handle);
         }
 
         void IGraphicsDeviceBackend.ValidateAccess() => MakeCurrent();
@@ -208,7 +208,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             _ => throw new NotSupportedException($"Unsupported vertex format: {format}.")
         };
 
-        private void MakeCurrent() => GLFW.MakeContextCurrent(_window.NativeHandle);
+        private void MakeCurrent() => GLFW.MakeContextCurrent(_window.Handle);
 
         void IDisposable.Dispose()
         {
