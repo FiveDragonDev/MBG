@@ -10,7 +10,6 @@ Arrows point from dependencies to their consumers:
 flowchart TB
     Core["MBG.Core"]
     CoreTests["MBG.Core.Tests"]
-    CoreBenchmarks["MBG.Core.<br/>Benchmarks"]
 
     Engine["MBG.Engine"]
     EngineTests["MBG.Engine.<br/>Tests"]
@@ -20,12 +19,12 @@ flowchart TB
     Platform["MBG.Platform"]
     Graphics["MBG.Graphics"]
 
-    OpenGL["MBG.Graphics.Backend.OpenGL"]
+    OpenGL["MBG.Graphics.<br/>Backend.<br/>OpenGL"]
 
     App["MBG.App"]
     Demo["MBG.Demo"]
 
-    Core --> CoreTests & Engine & CoreBenchmarks & Game
+    Core --> CoreTests & Engine
     Engine --> EngineTests & Game
     Game --> App & Demo
     Graphics --> OpenGL
