@@ -1,14 +1,17 @@
-﻿using MBG.Core.Geometry;
-using MBG.Core.Mathematics.FixedPoint;
-using MBG.Core.Mathematics.Vectors;
-using MBG.Engine.Ecs;
-using MBG.Engine.Ecs.Queries;
-using MBG.Engine.Runtime;
+﻿using MBG.Engine.Ecs.Queries;
 using MBG.Engine.Scheduling.Systems;
 using MBG.Game.Base.Components;
-using MBG.Game.Physics;
 using MBG.Game.Physics.Components;
-using MBG.Game.Physics.Components.Colliders;
+using MBG.Graphics.Backend.OpenGL.Devices;
+using MBG.Graphics.Devices;
+using MBG.Graphics.Pipelines;
+using MBG.Graphics.Resources.Buffers;
+using MBG.Graphics.Resources.Vertices;
+using MBG.Graphics.Resources.Shaders;
+using MBG.Platform.Windows;
+using MBG.Platform.Windows.GLFWBackend;
+using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace MBG.Demo
 {
@@ -28,58 +31,117 @@ namespace MBG.Demo
                 var e = c.Entities;
                 var p = c.Read<Position>();
                 var v = c.Read<Velocity>();
-                
+
                 for (int i = 0; i < c.Count; i++)
                     Console.WriteLine($"{e[i]} | {p[i].Value.ToString("F3")} m | {v[i].Value.ToString("F3")} m/s | {t:F2} s ({ctx.Time.SimulationTime.Tick} tick)");
             }
         }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal readonly struct Vertex(Vector2 pos)
+    {
+        public static readonly VertexLayout Layout = VertexLayout.For<Vertex>(
+            new VertexAttribute(0, (int)Marshal.OffsetOf<Vertex>(nameof(Position)), VertexFormat.F32x2));
+        
+        public readonly Vector2 Position = pos;
+    }
+
     internal static class Program
     {
         private static int Main(string[] args)
         {
-            const int TickRate = 20;
-
-            World world = new();
-
-            var builder = SimulationHost.CreateBuilder()
-                .WithWorld(world)
-                .WithTickRate(TickRate)
-                .AddPhysics(new(0, -10))
-                .AddSystem(new DemoViewSystem());
-
-            var e = world.Create(new Position(new(0, 5)), new Velocity(), new RigidbodyTag());
-            world.Add(e, new CircleCollider(Circle.Unit));
-            world.Create(new Position(), new BoxCollider(AABB2.FromCorners(new(-10, -1), new(10, 0))));
-
-            using var host = builder.Build();
-            host.Initialize();
-
-            using var stop = new ManualResetEventSlim(false);
-            Console.CancelKeyPress += OnCancel;
-
-            try
+            using IWindowSystem windowSystem = new GLFWWindowSystem(GLGraphicsDevice.ConfigureWindow);
+            using var window = windowSystem.CreateWindow(new WindowCreateInfo()
             {
-                while (!stop.IsSet)
-                {
-                    host.Update();
+                Title = "MBG.Demo",
+                Width = 800,
+                Height = 600,
+                Visible = true,
+            });
 
-                    stop.Wait(32);
+            using GraphicsDevice device = GLGraphicsDevice.CreateGLDevice(window);
+
+            Vertex[] vertices =
+            [
+                new(new(-0.6f, -0.5f)),
+                new(new(0.6f, -0.5f)),
+                new(new(0, 0.6f)),
+            ];
+            uint[] indices = [0, 1, 2];
+
+            using var vbo = device.CreateBuffer(BufferUsage.Vertex, vertices);
+            using var ebo = device.CreateBuffer(BufferUsage.Index, indices);
+
+            var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
+                """
+                #version 330 core
+
+                layout(location = 0) in vec2 aPos;
+
+                out vec2 vFragPos;
+
+                void main() {
+                    gl_Position = vec4(aPos, 0, 1);
+                    vFragPos = aPos;
+                }
+                """);
+            var fragmentShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
+                """
+                #version 330 core
+
+                in vec2 vFragPos;
+
+                out vec4 FragColor;
+
+                void main() {
+                    FragColor = vec4(abs(vFragPos), 0, 1);
+                }
+                """);
+
+            using var pipeline = device.CreateGraphicsPipeline()
+                .WithVertexShader(vertexShader)
+                .WithFragmentShader(fragmentShader)
+                .WithLayout(Vertex.Layout)
+                .WithBlendState(BlendState.AlphaBlend)
+                .WithDepthState(DepthState.Disabled)
+                .Build();
+
+            while (true)
+            {
+                windowSystem.ProcessEvents();
+
+                foreach (var e in window.PollEvents()) Console.WriteLine(e.Type);
+                if (!window.IsOpen) break;
+
+                int width = window.FramebufferWidth, height = window.FramebufferHeight;
+                if (width == 0 || height == 0)
+                {
+                    windowSystem.WaitEvents();
+                    continue;
                 }
 
-                return 0;
-            }
-            finally
-            {
-                Console.CancelKeyPress -= OnCancel;
+                var renderTarget = device.PresentationTarget;
+                renderTarget.Resize(width, height);
+
+                var encoder = device.CreateCommandEncoder();
+
+                encoder.BeginRenderPass(renderTarget);
+                encoder.Clear(0.01f, 0.02f, 0.04f);
+                encoder.SetPipeline(pipeline);
+                
+                encoder.SetVertexBuffer(0, vbo);
+                encoder.SetIndexBuffer(ebo);
+                
+                encoder.DrawIndexed(indices.Length);
+                encoder.EndRenderPass();
+
+                device.Submit(encoder.Finish());
+
+                renderTarget.Present(PresentMode.VSync);
             }
 
-            void OnCancel(object? _, ConsoleCancelEventArgs e)
-            {
-                e.Cancel = true;
-                stop.Set();
-            }
+            return 0;
         }
     }
 }

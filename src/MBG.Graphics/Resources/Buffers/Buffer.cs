@@ -2,7 +2,7 @@
 
 namespace MBG.Graphics.Resources.Buffers
 {
-    internal interface IBufferBackend : IDisposable
+    public interface IBufferBackend : IDisposable
     {
         int ByteSize { get; }
         int ElementCount { get; }
@@ -27,8 +27,16 @@ namespace MBG.Graphics.Resources.Buffers
             _backend = backend;
         }
 
-        public void Update(ReadOnlySpan<T> data, int elementOffset = 0) => _backend.Update(data, elementOffset);
+        public void Update(ReadOnlySpan<T> data, int elementOffset = 0)
+        {
+            EnsureAvailable();
+            ArgumentOutOfRangeException.ThrowIfNegative(elementOffset);
+            if (elementOffset > ElementCount - data.Length)
+                throw new ArgumentException("Update exceeds buffer size.", nameof(data));
 
-        public override void Dispose() => _backend.Dispose();
+            _backend.Update(data, elementOffset);
+        }
+
+        protected override void DisposeCore() => _backend.Dispose();
     }
 }

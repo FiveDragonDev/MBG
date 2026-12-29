@@ -4,7 +4,7 @@
 
 ## Project references
 
-An arrow points denotes a `ProjectReference`:
+Arrows point from dependencies to their consumers:
 
 ```mermaid
 flowchart TB
@@ -24,6 +24,9 @@ flowchart TB
     Core --> CoreTests & Engine & CoreBenchmarks
     Engine --> EngineTests & Game
     Game --> App & Demo & GameTests
+    Graphics["MBG.Graphics"] --> OpenGL["MBG.Graphics.Backend.OpenGL"] & Demo
+    Platform["MBG.Platform"] --> OpenGL & Demo
+    OpenGL --> Demo & GraphicsTests["MBG.Graphics.Tests"]
 ```
 
 All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG.Core` and `MBG.Engine` have no external package dependencies.
@@ -33,6 +36,9 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 | `MBG.Core.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
 | `MBG.Core.Benchmarks` | `BenchmarkDotNet` 0.15.8 |
 | `MBG.Engine.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
+| `MBG.Platform` | `Hexa.NET.GLFW` 1.0.5 |
+| `MBG.Graphics.Backend.OpenGL` | `OpenTK.Graphics` 4.9.4 |
+| `MBG.Graphics.Tests` | Same test packages as Engine.Tests |
 
 ## Implementation layout
 
@@ -48,7 +54,16 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 `MBG.Game` provides position and velocity components, gravity and movement systems,
 and an `AddPhysics` builder extension. See the [game module guide](../game/README.md).
 `MBG.Game.Tests` references Game and uses the same test packages as Engine.Tests.
-`MBG.App` has an empty entry point. `MBG.Demo` prints a falling body's state.
+`MBG.App` has an empty entry point. `MBG.Demo` renders a triangle by default;
+`--physics` selects the console physics example and `--smoke-test` renders three hidden frames.
+
+`MBG.Graphics` is independent of windowing and native graphics packages. Its device
+owns graphics resources and delegates rendering through public backend contracts. Pipelines
+are immutable resources with backend-owned implementations.
+`MBG.Platform` supplies window lifecycle/events and a borrowed native GLFW handle.
+Windows default to no client API. The OpenGL adapter configures GLFW hints during
+application setup, makes contexts current, loads bindings and presents frames internally.
+See [graphics backend contracts](graphics.md).
 
 ## Execution chain
 

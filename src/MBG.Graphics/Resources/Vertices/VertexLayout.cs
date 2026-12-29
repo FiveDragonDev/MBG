@@ -17,6 +17,16 @@ namespace MBG.Graphics.Resources.Vertices
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(strideInBytes);
             ArgumentOutOfRangeException.ThrowIfNegative(instanceDivisor);
 
+            HashSet<int> locations = [];
+            foreach (var attribute in attributes)
+            {
+                if (!locations.Add(attribute.Location))
+                    throw new ArgumentException("Vertex attribute locations must be unique.", nameof(attributes));
+
+                if (attribute.OffsetInBytes > strideInBytes - attribute.Format.GetSizeInBytes())
+                    throw new ArgumentException("Vertex attribute extends beyond the stride.", nameof(attributes));
+            }
+
             StrideInBytes = strideInBytes;
             _attributes = [.. attributes];
             InstanceDivisor = instanceDivisor;

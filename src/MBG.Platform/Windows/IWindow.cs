@@ -1,6 +1,4 @@
-﻿using Hexa.NET.GLFW;
-
-namespace MBG.Platform.Windows
+﻿namespace MBG.Platform.Windows
 {
     public interface IWindow : IDisposable
     {

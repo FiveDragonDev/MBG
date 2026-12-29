@@ -15,8 +15,10 @@ dotnet test MBG.slnx -c Release --no-build
 dotnet run --project examples/MBG.Demo -c Release
 ```
 
-`MBG.Demo` drops a circle onto a box floor and prints position and velocity;
-press Ctrl+C to stop. `MBG.App` is an empty application entry point.
+`MBG.Demo` opens an OpenGL 3.3 window and renders a triangle. Close the window to stop.
+Run with `-- --smoke-test` to render three frames in a hidden window and exit,
+or `-- --physics` to drop a circle onto a box floor and print position and velocity
+(Ctrl+C to stop). `MBG.App` is an empty application entry point.
 `MBG.Game` provides fixed-step movement, configurable gravity, and box/circle collisions; see the
 [game module guide](docs/game/README.md) for setup and component semantics.
 
@@ -46,6 +48,40 @@ Then read [system ownership](docs/engine/systems.md#session-ownership-and-lifecy
 [tick budgets and dropped time](docs/engine/README.md#workload-limits).
 
 ## Documentation
+
+### Graphics and platform
+
+`MBG.Graphics` exposes buffers, shader programs, validated vertex layouts and indexed
+triangle drawing. `MBG.Platform` owns GLFW windows; by default windows have no client API.
+`MBG.Graphics.Backend.OpenGL` owns all OpenGL context operations and OpenTK bindings.
+At application setup, construct `GLFWWindowSystem(GLGraphicsDevice.ConfigureWindow)`
+and then `GLGraphicsDevice.CreateGLDevice(window)`.
+The demo shows the complete setup and frame loop, including framebuffer-sized viewports.
+
+Use window and graphics operations on the window system's creating thread (the main
+thread on platforms that require it). Dispose graphics resources/device before the
+window, and the window before the window system. Device disposal also releases any
+remaining owned resources. Resources cannot be shared across devices.
+Rendering follows `CreateCommandEncoder()` → `BeginRenderPass(target)` → bindings/draws
+→ `EndRenderPass()` → `device.Submit(encoder.Finish())` → `target.Present(mode)`.
+Set `device.PresentationTarget.Resize(width, height)` from framebuffer dimensions first.
+Pipelines support fluent vertex/fragment shader, vertex layout, blend and depth state setup.
+Shader inputs use `ShaderCode`, with explicit format, bytes and entry point. Query
+`SupportsShaderFormat` before selecting assets; no shader cross-compilation is implied.
+External assemblies can implement `IGraphicsDeviceBackend`, `IBufferBackend`,
+`IShaderProgramBackend`, `IGraphicsPipelineBackend` and `IRenderCommandBackend`, then pass the backend to
+`new GraphicsDevice(backend)`. No friend assembly registration is required.
+See [backend contracts](docs/architecture/graphics.md) for ownership and execution rules.
+`DrawIndexed` accepts `ushort`/`uint` indices and per-vertex layouts; double-precision
+vertex inputs and instanced drawing are not currently supported by the 3.3 backend.
+
+The native rendering regression test is opt-in and needs a desktop session with an
+OpenGL 3.3 driver. Run it in PowerShell with:
+
+```powershell
+$env:MBG_TEST_OPENGL = '1'
+dotnet test tests/MBG.Graphics.Tests -c Release
+```
 
 | Page | Scope |
 | --- | --- |
