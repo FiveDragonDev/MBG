@@ -1,12 +1,13 @@
 # MBG
 
-C# libraries for fixed-point mathematics, 2D geometry, and a single-threaded
-archetype ECS with fixed-step simulation and frame systems.
+Current code covers fixed-point mathematics, 2D geometry, an archetype ECS,
+fixed-step scheduling, motion and collision systems, GLFW windows, and indexed
+rendering through an OpenGL 3.3 backend.
 
 ## Build and run
 
-All projects target `net11.0`. Install a .NET SDK that supports this target
-(including preview support when using a preview SDK). Run from the repository root:
+All projects target `net11.0`. Install a .NET SDK that supports this target;
+`MBG.Platform` also enables preview C# syntax. Run from the repository root:
 
 ```sh
 dotnet restore MBG.slnx
@@ -15,82 +16,80 @@ dotnet test MBG.slnx -c Release --no-build
 dotnet run --project examples/MBG.Demo -c Release
 ```
 
-`MBG.Demo` opens an OpenGL 3.3 window and renders a triangle. Close the window to stop.
-Run with `-- --smoke-test` to render three frames in a hidden window and exit,
-or `-- --physics` to drop a circle onto a box floor and print position and velocity
-(Ctrl+C to stop). `MBG.App` is an empty application entry point.
-`MBG.Game` provides fixed-step movement, configurable gravity, and box/circle collisions; see the
-[game module guide](docs/game/README.md) for setup and component semantics.
+The solution includes the Core and Engine test projects. The demo requires a
+desktop session and an OpenGL 3.3 driver. It opens an 800 × 600 window, draws an
+indexed triangle, prints window event types, and exits when the window closes.
+Its entry point currently ignores command-line arguments. `MBG.App` has an empty
+entry point.
 
-Run the numeric benchmarks separately:
+The benchmark project is outside the solution and builds separately:
 
 ```sh
 dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
 ```
 
-## How the engine fits together
+## Source map
 
-- **World** stores entities and unmanaged components. Use `Create` to populate it
-  before running systems.
-- **Tick systems** implement `ITickSystem`. They read and write component values
-  through `context.World` and record deferred changes through `context.Commands`.
-  All tick callbacks run before their commands are played back.
-- **Frame systems** implement `IFrameSystem`. They receive a live read-only World
-  view and timing data for presentation. Each host update runs zero or more fixed
-  ticks, followed by one frame phase if tick execution and playback succeed.
-- **SimulationHost** owns system initialization and disposal. Its builder supplies
-  a World, a running clock source, 50 ticks per second and a five-tick update budget
-  by default. Call `Update()` from your application loop; dispose the host with `using`.
+| Project | Implemented responsibilities |
+| --- | --- |
+| `MBG.Core` | Q16.16/Q32.32 values, angles, normalized fractions, vectors, span-based batch operations, geometric queries |
+| `MBG.Engine` | Entity lifetimes, archetypes, chunk storage, queries, deferred commands, clock, system lifecycle and scheduling |
+| `MBG.Game` | Position/velocity components, gravity, movement, discrete box/circle collision resolution |
+| `MBG.Platform` | GLFW initialization, window lifetime, event pumping and window event queues |
+| `MBG.Graphics` | Device/resource ownership, vertex layouts, pipelines, command recording and presentation sequencing |
+| `MBG.Graphics.Backend.OpenGL` | OpenGL context configuration, buffers, GLSL programs and indexed triangle execution |
+| `MBG.Demo` | Window/device setup, shader and buffer creation, rendering loop |
 
-Start with the [complete runnable example](docs/engine/ecs-systems.md#complete-example).
-Then read [system ownership](docs/engine/systems.md#session-ownership-and-lifecycle),
-[queries and access](docs/engine/ecs.md#access-and-queries), and
-[tick budgets and dropped time](docs/engine/README.md#workload-limits).
+See [project references and packages](docs/architecture/README.md).
 
-## Documentation
+## Simulation usage
 
-### Graphics and platform
+1. Create a `World` and populate it with unmanaged components.
+2. Register `ITickSystem` and `IFrameSystem` instances using
+   `SimulationHost.CreateBuilder().WithWorld(world).AddSystem(system).Build()`.
+3. Call `host.Update()` from the application loop. The defaults are 50 ticks per
+   second, a running stopwatch source, and at most five ticks per update.
+4. Dispose the host to dispose its systems. Initialization happens on the first
+   update, or explicitly through `host.Initialize()`.
 
-`MBG.Graphics` exposes buffers, shader programs, validated vertex layouts and indexed
-triangle drawing. `MBG.Platform` owns GLFW windows; by default windows have no client API.
-`MBG.Graphics.Backend.OpenGL` owns all OpenGL context operations and OpenTK bindings.
-At application setup, construct `GLFWWindowSystem(GLGraphicsDevice.ConfigureWindow)`
-and then `GLGraphicsDevice.CreateGLDevice(window)`.
-The demo shows the complete setup and frame loop, including framebuffer-sized viewports.
+Tick systems write existing values through `context.World` and record deferred
+changes through `context.Commands`. All tick callbacks run before command playback.
+Frame systems receive a live read-only World view and timing values after the
+completed ticks. The World and scheduler are single-threaded.
 
-Use window and graphics operations on the window system's creating thread (the main
-thread on platforms that require it). Dispose graphics resources/device before the
-window, and the window before the window system. Device disposal also releases any
-remaining owned resources. Resources cannot be shared across devices.
-Rendering follows `CreateCommandEncoder()` → `BeginRenderPass(target)` → bindings/draws
-→ `EndRenderPass()` → `device.Submit(encoder.Finish())` → `target.Present(mode)`.
-Set `device.PresentationTarget.Resize(width, height)` from framebuffer dimensions first.
-Pipelines support fluent vertex/fragment shader, vertex layout, blend and depth state setup.
-Shader inputs use `ShaderCode`, with explicit format, bytes and entry point. Query
-`SupportsShaderFormat` before selecting assets; no shader cross-compilation is implied.
-External assemblies can implement `IGraphicsDeviceBackend`, `IBufferBackend`,
-`IShaderProgramBackend`, `IGraphicsPipelineBackend` and `IRenderCommandBackend`, then pass the backend to
-`new GraphicsDevice(backend)`. No friend assembly registration is required.
-See [backend contracts](docs/architecture/graphics.md) for ownership and execution rules.
-`DrawIndexed` accepts `ushort`/`uint` indices and per-vertex layouts; double-precision
-vertex inputs and instanced drawing are not currently supported by the 3.3 backend.
+Start with the [complete ECS example](docs/engine/ecs-systems.md#complete-example)
+or the [motion and collision setup](docs/game/README.md#setup).
 
-The native rendering regression test is opt-in and needs a desktop session with an
-OpenGL 3.3 driver. Run it in PowerShell with:
+## Rendering usage
 
-```powershell
-$env:MBG_TEST_OPENGL = '1'
-dotnet test tests/MBG.Graphics.Tests -c Release
+Construct `GLFWWindowSystem(GLGraphicsDevice.ConfigureWindow)`, create a window,
+then call `GLGraphicsDevice.CreateGLDevice(window)`. For each frame:
+
+```text
+ProcessEvents → PollEvents → read framebuffer dimensions
+Resize target → CreateCommandEncoder → BeginRenderPass
+Clear → SetPipeline → SetVertexBuffer → SetIndexBuffer → DrawIndexed
+EndRenderPass → Finish → Submit → Present
 ```
+
+Skip rendering when either framebuffer dimension is zero. Use window and graphics
+operations on the creating thread; use the main thread where required by GLFW.
+Dispose graphics resources/device before the window, and the window before the
+window system. Resources belong to one device.
+
+See [rendering and backend contracts](docs/architecture/graphics.md),
+[window and event handling](docs/platform/README.md), and the
+[complete rendering entry point](examples/MBG.Demo/Program.cs).
+
+## Technical reference
 
 | Page | Scope |
 | --- | --- |
-| [Documentation index](docs/README.md) | Entry points to docs |
-| [Projects and dependencies](docs/architecture/README.md) | assembly references, external packages, engine call chain |
-| [Core](docs/core/README.md) | Type selection, units, representation rules |
-| [Geometry](docs/core/geometry/README.md) | Primitive factories, intersections, tolerances, algorithms, edge cases |
-| [Timing and scheduling](docs/engine/README.md) | Clock state, update order, scheduler |
-| [ECS world](docs/engine/ecs.md) | Components, queries, storage, deferred commands |
-| [System integration](docs/engine/ecs-systems.md) | Tick/frame contracts, playback, runnable example |
-| [API migration](docs/engine/migration.md) | Old names, current replacements and lifetime rules |
-
+| [Documentation index](docs/README.md) | All reference pages |
+| [Numeric types](docs/core/README.md) | Representation, conversions, units and type selection |
+| [Geometry](docs/core/geometry/README.md) | Shapes, intersections, tolerances and algorithms |
+| [Timing](docs/engine/README.md) | Time sources, tick queue, update budget and precision |
+| [ECS world](docs/engine/ecs.md) | Components, tags, storage, queries and structural commands |
+| [Systems](docs/engine/systems.md) | Initialization, ownership, failure behavior and interpolation |
+| [Motion and collisions](docs/game/README.md) | Component semantics, registration order and solver limits |
+| [ECS system API](docs/engine/ecs-systems.md) | Callback contexts, access lifetimes, deferred creation and complete examples |

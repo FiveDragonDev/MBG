@@ -179,8 +179,7 @@ world.Destroy(entity);
 
 Components must be unmanaged. `Add<T>` and typed `Create` register types on first use;
 explicit `RegisterComponent<T>` is also available. `Has`, `Read`, `Write`, `Set` and
-`Remove` do not register types. `CreateEntity`, `DestroyEntity`, `Get` and World-level
-`GetRef` aliases have been removed.
+`Remove` do not register types.
 `Create(Archetype)` creates zero-initialized components and rejects foreign archetypes.
 
 `World`, `CommandBuffer` and `CommandWriter` support `Create()` and typed `Create`
@@ -260,8 +259,7 @@ Build to throw InvalidOperationException naming that type. A query with no
 filters visits all occupied chunks, including the empty-component archetype.
 Build snapshots the builder's filters; later builder changes do not affect it.
 Descriptions have value equality by required/excluded type sets. They hold no world,
-registry, local IDs or compiled cache. The old world-bound Query/QueryBuilder API
-has been replaced by QueryDescription.Create().
+registry, local IDs or compiled cache.
 
 Each World owns a compiled cache shared by equivalent descriptions and both access
 facades. Compilation resolves that world's component IDs: an unregistered required

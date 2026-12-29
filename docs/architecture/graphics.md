@@ -1,5 +1,7 @@
 # Graphics backend contracts
 
+[Documentation index](../README.md) | [Windows and events](../platform/README.md)
+
 `MBG.Graphics` references neither Platform nor any native graphics package. Its
 public API describes resources and ordered rendering operations. A backend is
 injected using `new GraphicsDevice(IGraphicsDeviceBackend)` and owned by that device.
@@ -69,13 +71,56 @@ can use GLFW native APIs to obtain OS-specific handles; general rendering code d
 not consume this handle. OpenGL hints, function resolution, context activation and
 buffer swapping live exclusively in `MBG.Graphics.Backend.OpenGL`.
 
-Only application composition and backend-specific shader assets select OpenGL in
-the demo. The rendering loop uses the common API. A future adapter can implement
-the same contracts using Vulkan, Direct3D or another execution mechanism.
+Application composition and GLSL shader assets select OpenGL in the demo.
+The rendering loop uses the common API.
 
 The present scope is one presentation target per device, one presentation pass per
 encoder, vertex buffer slot 0, vertex/index buffers and indexed triangles.
-Textures, offscreen render targets, multiple queues, compute
-dispatch and instanced drawing require additional contracts; this API does not yet
-claim to expose those features. OpenCL is a compute API and would need either an
-implementation of these rendering semantics or a separate compute-facing contract.
+Textures, offscreen render targets, multiple queues, compute dispatch and instanced
+drawing are not exposed.
+
+## Buffer and draw ranges
+
+`CreateBuffer<T>(usage, data)` copies unmanaged elements into backend storage.
+Bind a vertex buffer with `SetVertexBuffer(0, buffer)` and an index buffer with
+`SetIndexBuffer(buffer)`. Index elements must be `ushort` or `uint`.
+`DrawIndexed(indexCount, indexOffset)` measures both arguments in index elements,
+not bytes. Both must be non-negative and the selected range must fit the index
+buffer. The OpenGL backend converts the offset to bytes and draws triangles.
+`buffer.Update(data, elementOffset)` replaces an existing element range without
+resizing; an update outside `ElementCount` is rejected. Offsets are in elements.
+
+The vertex element size must equal the pipeline layout's stride. Draw validation
+does not scan index values to verify that each referenced vertex exists; supply
+indices within the vertex buffer's element range.
+
+## Vertex layouts
+
+Use an unmanaged sequential struct for each vertex and compute field offsets
+with `Marshal.OffsetOf<T>()`, as in the demo. `VertexLayout.For<T>(attributes)`
+uses `Unsafe.SizeOf<T>()` as the stride. Attribute locations must be unique and
+each attribute must fit inside the stride. The layout copies the attribute array.
+
+The OpenGL backend checks attribute locations against the device limit and rejects
+`F64` formats. Integer formats use integer attribute pointers; normalized integer
+formats convert to floating-point shader inputs. Match shader input locations and
+types to the layout. Although layouts can carry an instance divisor, `DrawIndexed`
+rejects any nonzero divisor.
+
+## Recording and execution internals
+
+The encoder stores ordered backend callbacks and a set of referenced resources.
+`SetPipeline` and buffer bindings update encoder state; each draw records the
+current bindings. `Finish()` copies commands and references into a command buffer
+and prevents further recording. Buffer contents remain live until submission.
+Target dimensions are captured at `BeginRenderPass`, so resize before recording.
+
+The OpenGL device owns one vertex array object. Each draw binds its buffers,
+disables previously enabled attributes, configures the current layout, applies
+blend/depth state, binds the shader program and calls `DrawElements`. Access
+validation makes the window's context current. `PresentMode.VSync` sets swap
+interval 1; immediate presentation sets it to 0 before swapping buffers.
+
+Source: [frontend](../../src/MBG.Graphics),
+[OpenGL implementation](../../src/MBG.Graphics.Backend.OpenGL),
+[rendering example](../../examples/MBG.Demo/Program.cs).

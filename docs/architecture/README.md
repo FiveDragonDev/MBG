@@ -16,20 +16,28 @@ flowchart TB
     EngineTests["MBG.Engine.<br/>Tests"]
 
     Game["MBG.Game"]
-    GameTests["MBG.Game.Tests"]
+
+    Platform["MBG.Platform"]
+    Graphics["MBG.Graphics"]
+
+    OpenGL["MBG.Graphics.Backend.OpenGL"]
 
     App["MBG.App"]
     Demo["MBG.Demo"]
 
-    Core --> CoreTests & Engine & CoreBenchmarks
+    Core --> CoreTests & Engine & CoreBenchmarks & Game
     Engine --> EngineTests & Game
-    Game --> App & Demo & GameTests
-    Graphics["MBG.Graphics"] --> OpenGL["MBG.Graphics.Backend.OpenGL"] & Demo
-    Platform["MBG.Platform"] --> OpenGL & Demo
-    OpenGL --> Demo & GraphicsTests["MBG.Graphics.Tests"]
+    Game --> App & Demo
+    Graphics --> OpenGL
+    Platform --> OpenGL
+    OpenGL --> Demo & App
 ```
 
-All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG.Core` and `MBG.Engine` have no external package dependencies.
+All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled.
+`MBG.Platform` uses preview language syntax. Platform and the OpenGL backend enable
+unsafe code. Core, Engine, Game and Graphics declare no external package references.
+The diagram shows direct project references, including explicit references that
+are also reachable transitively. The benchmark project is not in `MBG.slnx`.
 
 | Project | External packages |
 | --- | --- |
@@ -38,7 +46,6 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 | `MBG.Engine.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
 | `MBG.Platform` | `Hexa.NET.GLFW` 1.0.5 |
 | `MBG.Graphics.Backend.OpenGL` | `OpenTK.Graphics` 4.9.4 |
-| `MBG.Graphics.Tests` | Same test packages as Engine.Tests |
 
 ## Implementation layout
 
@@ -50,12 +57,16 @@ All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled. `MBG
 | [Engine/Runtime](../../src/MBG.Engine/Runtime) | Host and execution settings |
 | [Engine/Scheduling](../../src/MBG.Engine/Scheduling) | Scheduler and system interfaces |
 | [Engine/Ecs](../../src/MBG.Engine/Ecs) | World, entity lifetimes, archetype storage, queries and commands |
+| [Motion and physics](../../src/MBG.Game) | Components, batched integration and pairwise contact resolution |
+| [Graphics](../../src/MBG.Graphics) | Resource ownership, pipeline descriptors and command recording |
+| [OpenGL backend](../../src/MBG.Graphics.Backend.OpenGL) | Native resource allocation, context access and rendering |
+| [Platform/Windows](../../src/MBG.Platform/Windows) | Window interfaces, GLFW implementation and queued events |
 
 `MBG.Game` provides position and velocity components, gravity and movement systems,
-and an `AddPhysics` builder extension. See the [game module guide](../game/README.md).
-`MBG.Game.Tests` references Game and uses the same test packages as Engine.Tests.
-`MBG.App` has an empty entry point. `MBG.Demo` renders a triangle by default;
-`--physics` selects the console physics example and `--smoke-test` renders three hidden frames.
+and an `AddPhysics` builder extension. See [motion and collisions](../game/README.md).
+`MBG.App` has an empty entry point. `MBG.Demo` renders a triangle and logs window
+event types; it does not parse command-line arguments. The repository contains
+Core and Engine test projects, plus the separate numeric benchmark project.
 
 `MBG.Graphics` is independent of windowing and native graphics packages. Its device
 owns graphics resources and delegates rendering through public backend contracts. Pipelines

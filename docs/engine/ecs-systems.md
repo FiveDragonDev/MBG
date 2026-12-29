@@ -48,6 +48,24 @@ propagates. Completed ticks, playback and earlier frame-side effects remain appl
 Unlike initialization failure, a Tick, playback or Frame failure does not permanently
 fail the host: a later `Update()` may run again.
 
+## Access lifetimes
+
+| Value or access | Lifetime and usage |
+| --- | --- |
+| `QueryDescription` | Immutable and world-independent; safe to keep in a static field and share between worlds |
+| Query enumerable | Retains a world-local compiled query; repeated traversal sees current storage |
+| Query enumerator | Holds a structural guard until disposed, even after `MoveNext()` returns false; prefer `foreach` and do not copy active enumerators |
+| Query chunk, span or ref | Use only during the active iteration; returned spans and refs cannot be revoked |
+| World component ref or entity location | Expires on structural change |
+| System access view or command writer | Use within its callback; do not retain for later execution |
+| Frame world view | Live read-only access, not a snapshot of component values |
+| `DeferredEntity` command target | Valid only in the command buffer and recording batch that issued it |
+| `DeferredEntityResolver` | Exposes the previous tick's creations during the next tick; expires when tick callbacks finish, including on failure |
+| Resolved `EntityHandle` | Can be retained; check `IsAlive` before using it |
+
+See [World access and queries](ecs.md#access-and-queries) for query contracts and
+[session ownership](systems.md#session-ownership-and-lifecycle) for host and system lifetimes.
+
 ## Deferred creation across ticks
 
 Each tick registration has a separate command buffer for the session's World. The `CommandWriter`

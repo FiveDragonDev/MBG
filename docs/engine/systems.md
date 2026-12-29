@@ -34,8 +34,8 @@ Build does not initialize or dispose any system: the caller still owns them and 
 correct configuration and retry, or dispose them. After success every builder method,
 including a second Build, throws `InvalidOperationException`. Disposing the host
 before Initialize still releases its systems. World, time source and external
-services are not disposed by the host. Existing low-level host constructors and
-explicit scheduler registration remain available for manual configuration.
+services are not disposed by the host. Use low-level host constructors and
+explicit scheduler registration for manual configuration.
 
 ## Contracts
 
@@ -158,7 +158,7 @@ sealed class InterpolatedMovementSystem : ITickSystem, IFrameSystem
     public void Frame(in FrameSystemContext context)
     {
         RenderPosition = Vec2Fix32.Lerp(
-            _previous, _current, context.Time.InterpolationAlpha.ToFixed32());
+            _previous, _current, context.Time.InterpolationWeight);
     }
 }
 ```

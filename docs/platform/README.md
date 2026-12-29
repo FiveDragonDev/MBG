@@ -1,0 +1,93 @@
+# Windows and events
+
+[Documentation index](../README.md) | [Rendering](../architecture/graphics.md)
+
+`MBG.Platform.Windows` defines `IWindowSystem`, `IWindow`, `WindowCreateInfo` and
+`WindowEvent`. `MBG.Platform.Windows.GLFWBackend` implements them using GLFW.
+
+## Creation and lifetime
+
+```csharp
+using MBG.Platform.Windows;
+using MBG.Platform.Windows.GLFWBackend;
+
+using IWindowSystem windows = new GLFWWindowSystem();
+using IWindow window = windows.CreateWindow(new WindowCreateInfo
+{
+    Title = "Window",
+    Width = 800,
+    Height = 600,
+});
+
+while (window.IsOpen)
+{
+    windows.WaitEvents();
+    foreach (var e in window.PollEvents())
+        Console.WriteLine(e.Type);
+}
+```
+
+This creates a window without a graphics context. For OpenGL, pass
+`GLGraphicsDevice.ConfigureWindow` to the window-system constructor, then create
+the device with `GLGraphicsDevice.CreateGLDevice(window)`.
+
+All active GLFW window systems must be created on the same thread. Window access,
+event pumping and graphics operations run on that thread; use the main thread on
+platforms that require it. The first system initializes GLFW, and disposing the
+last system terminates it. A system disposes its remaining windows on disposal.
+Dispose graphics resources and devices before their windows.
+
+| Creation property | Default / behavior |
+| --- | --- |
+| `Title` | Required, non-null string |
+| `Width`, `Height` | Required, positive integers |
+| `Resizable`, `Visible` | Both `true` |
+| `Mode` | `Windowed`; also `Borderless` and `Fullscreen` |
+| `State` | `Normal`; also `Minimized` and `Maximized` |
+
+Fullscreen uses the primary monitor's current video-mode dimensions. Borderless
+disables decorations and uses the primary monitor's work-area dimensions when
+available; it does not explicitly position the window at the work-area origin.
+The supplied width and height must still be positive in these modes.
+
+`Title` and `State` can be changed after creation. `Show()`/`Hide()` control
+visibility. `Close()` sets GLFW's close flag; it does not destroy the window.
+`IsOpen` reads that flag. Use `Dispose()` to release the native window.
+
+## Event pumping and payloads
+
+`ProcessEvents()` polls native events without waiting. `WaitEvents()` blocks until
+native events are available. Both pump GLFW globally; `window.PollEvents()` only
+drains that window's managed event queue and does not pump GLFW itself.
+
+| `WindowEventType` | `Vec2` payload |
+| --- | --- |
+| `Moved` | Window X/Y position |
+| `WindowResized` | Window width/height |
+| `FramebufferResized` | Framebuffer width/height in pixels |
+| `CloseRequested` | None |
+| `FocusGained`, `FocusLost` | None |
+
+Reading `Vec2` for an event without a payload throws `InvalidOperationException`.
+The two signed 32-bit values are packed into a private `ulong`; event construction
+uses the corresponding static factories on `WindowEvent`.
+
+Callbacks append events to a staging list. `PollEvents()` swaps staging and active
+lists and returns a `ReadOnlySpan<WindowEvent>` over the active list. Consume the
+span immediately, before the next poll or disposal. Copy events if they must be
+retained. Programmatic `Close()` sets the flag directly and does not enqueue a
+`CloseRequested` event through the managed queue.
+
+## Framebuffer sizing
+
+`Width`/`Height` are window dimensions; `FramebufferWidth`/`FramebufferHeight` are
+pixel dimensions and can differ under display scaling. Use framebuffer dimensions
+for `PresentationTarget.Resize` and viewports. Skip rendering when either is zero;
+`Resize` accepts only positive dimensions. The demo waits for events in this state.
+
+`GLFWWindow.NativeHandle` is borrowed. Access validates the creating thread and
+window lifetime; retaining the native pointer does not extend that lifetime.
+Native window hints are reset for each creation, then the optional configuration
+callback runs, followed by the mode/visibility/resizability hints.
+
+Source: [window contracts and GLFW implementation](../../src/MBG.Platform/Windows).

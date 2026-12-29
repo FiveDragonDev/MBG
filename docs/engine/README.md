@@ -12,8 +12,6 @@ end-of-tick command playback and a complete movement/frame example.
 
 [ECS world](ecs.md): components, queries, access views and deferred commands.
 
-[API migration](migration.md): replacement names and access lifetimes.
-
 The engine separates fixed-step state updates from frame updates. One `SimulationHost.Update()` call is a frame and can execute zero, one, or multiple ticks.
 
 ## Components
@@ -55,6 +53,9 @@ first-registration order for [initialization and disposal](systems.md#session-ow
 `FrameTime` contains `FrameDeltaTime` (real accepted seconds, `Fixed64`),
 `InterpolationAlpha` (fractional remainder / fixed step, `Fixed64`) and
 `SimulationTime` (the current `TickTime`). Alpha belongs only to presentation.
+`InterpolationWeight` converts alpha to `Norm16` for vector and angle interpolation.
+The public `FrameTime` constructor rejects alpha outside [0, 1]; clock-generated
+alpha is the fractional remainder and is below one.
 `FrameDeltaTime` is independent of the number of executed ticks and is not limited
 by `MaxTicksPerFrame`. It uses the same single source sample and high-water delta
 as clock accumulation. Backward readings yield zero until the old mark is exceeded.
@@ -154,8 +155,7 @@ Each `Current` access constructs a new `TickTime` from `_tick` and the step. Rea
 
 `IClock.GetSnapshot()` returns `FrameTime`, combining the latest accepted real delta,
 remainder and current simulation time without reading the source. Unlike the live
-clock, a captured value does not change as later ticks complete. The old
-`TickContext` and `ClockSnapshot` types have been replaced, not retained as aliases.
+clock, a captured value does not change as later ticks complete.
 
 ### TimeSpan conversion scale
 

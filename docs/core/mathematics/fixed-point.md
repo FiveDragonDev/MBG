@@ -15,8 +15,8 @@ A fixed-point value equals `Raw / 2^FractionalBits`.
 | Range | −32768 to 32768 − 2⁻¹⁶ | −2147483648 to 2147483648 − 2⁻³² |
 | `One.Raw` | 65536 | 4294967296 |
 
-`Raw` is the signed scaled integer. Neither type exposes a `Bits` property;
-use `unchecked((uint)value.Raw)` or `unchecked((ulong)value.Raw)` when an unsigned
+`Raw` is the signed scaled integer. Use `unchecked((uint)value.Raw)` or
+`unchecked((ulong)value.Raw)` when an unsigned
 view of those bits is needed. `FromRaw(1)` creates the smallest positive step, not one.
 
 ## Construction and conversions
@@ -40,7 +40,7 @@ int whole = Fixed32.FromDouble(-1.75).ToInt32(); // -1
   not a signed fractional value; use `FixedMath.Fraction` for the latter.
 - Widening `Fixed32` to `Fixed64` is implicit and preserves the represented value.
 - `int` converts implicitly to either type. Every `int` fits in `Fixed64`;
-  the legacy `Fixed32` conversion wraps. Use `Fixed32.FromInt32Checked` for validation.
+  the `Fixed32` conversion wraps. Use `Fixed32.FromInt32Checked` for validation.
 - Narrowing `Fixed64` to `Fixed32` discards low fractional bits by arithmetic shift
   (rounding down), then narrows without range checks.
 - Use `checked((Fixed32)wide)` or `Fixed32.FromFixed64Checked(wide)` to check narrowing.

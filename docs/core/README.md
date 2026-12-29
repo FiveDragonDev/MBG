@@ -18,7 +18,7 @@ Core provides value types and operations usable without `MBG.Engine`.
 ## General rules
 
 1. Use `FromInt32`, `FromDouble`, and similar factories for numeric values. `FromRaw` and `FromBits` accept internal representations.
-2. Define application units: the library does not distinguish meters, pixels, or other coordinate units.
+2. Define application units: numeric and geometry types do not distinguish meters, pixels, or other coordinate units.
 3. Select result widths for intermediate products and squares.
 4. Callers of `Unsafe` methods must enforce invariants.
 5. Conversion to `double`, `float`, or `Vector2` is useful at the rendering boundary but changes the numeric model.
