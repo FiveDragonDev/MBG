@@ -127,7 +127,7 @@ namespace MBG.Demo
             {
                 windowSystem.ProcessEvents();
 
-                foreach (var e in window.PollEvents()) Console.WriteLine(e.Type);
+                _ = window.PollEvents();
                 if (!window.IsOpen) break;
 
                 int width = window.FramebufferWidth, height = window.FramebufferHeight;
