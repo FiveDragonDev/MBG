@@ -18,6 +18,7 @@ Implementations in external assemblies need no `InternalsVisibleTo` access.
   creation, command executor and native presentation.
 - `IRenderCommandBackend`: ordered execution of submitted pass/clear/viewport/draw operations.
 - `IBufferBackend`: storage, size/usage metadata and bounded typed updates.
+- `ITexture2DBackend`: single-level texture storage and rectangular byte updates.
 - `IShaderProgramBackend`: backend-owned vertex/fragment program resource. There is
   no public `Use` operation; shaders are selected through a pipeline.
 - `IGraphicsPipelineBackend`: backend-owned compiled pipeline or equivalent state.
@@ -76,8 +77,44 @@ The rendering loop uses the common API.
 
 The present scope is one presentation target per device, one presentation pass per
 encoder, vertex buffer slot 0, vertex/index buffers and indexed triangles.
-Textures, offscreen render targets, multiple queues, compute dispatch and instanced
+Offscreen render targets, multiple queues, compute dispatch and instanced
 drawing are not exposed.
+
+## Textures
+
+`CreateTexture2D(width, height, format, data, filter, addressMode)` creates a
+single-level 2D texture. Formats are unsigned normalized `R8`, `RG8`, `RGB8` and
+`RGBA8`. Data contains tightly packed rows with no padding, in channel order;
+its size must exactly match the dimensions and format. Empty creation data
+allocates uninitialized storage. No row flipping or color-space conversion occurs.
+OpenGL treats the first supplied row as the bottom row.
+
+Filtering (`Nearest` / `Linear`, default `Linear`) applies to both minification and
+magnification. Addressing (`Repeat`, `ClampToEdge`, `MirroredRepeat`, default
+`Repeat`) applies to both axes. These settings are fixed at creation.
+`texture.Update(data)` replaces the whole image; `Update(data, x, y, width, height)`
+replaces a bounded rectangle with tightly packed rows. Updates execute immediately;
+recording retains the resource, not a copy of its pixels.
+
+Configure a named shader texture input using `shader.SetTextureSlot("image", 0)`
+before submission, then record `encoder.SetTexture(0, texture)` before drawing.
+Bindings persist for subsequent draws in that pass; passing `null` unbinds a slot.
+Each pass starts with empty texture bindings. Ownership and resource lifetime are
+checked in the same way as buffers. Native size and slot limits are backend checks.
+
+```csharp
+using var texture = device.CreateTexture2D(1, 1, TextureFormat.RGBA8,
+    new byte[] { 255, 255, 255, 255 }, TextureFilter.Nearest);
+pipeline.Shader.SetTextureSlot("image", 0);
+// Inside the render pass, with pipeline and buffers bound:
+encoder.SetTexture(0, texture);
+encoder.DrawIndexed(indexCount);
+```
+
+In GLSL 3.3 declare `uniform sampler2D image;` and sample it with
+`texture(image, uv)`. The input must be active in the linked shader.
+`SetTextureSlot` changes program state immediately, so its value is not captured
+by command recording. Texture slots used by a draw must be bound by the caller.
 
 ## Buffer and draw ranges
 

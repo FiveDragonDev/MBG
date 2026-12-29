@@ -12,6 +12,7 @@ using MBG.Platform.Windows;
 using MBG.Platform.Windows.GLFWBackend;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using MBG.Graphics.Resources.Textures;
 
 namespace MBG.Demo
 {
@@ -39,12 +40,14 @@ namespace MBG.Demo
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal readonly struct Vertex(Vector2 pos)
+    internal readonly struct Vertex(Vector2 pos, Vector2 uv)
     {
-        public static readonly VertexLayout Layout = VertexLayout.For<Vertex>(
-            new VertexAttribute(0, (int)Marshal.OffsetOf<Vertex>(nameof(Position)), VertexFormat.F32x2));
-        
+        public static readonly VertexLayout Layout = VertexLayout.For<Vertex>(0,
+            new(0, (int)Marshal.OffsetOf<Vertex>(nameof(Position)), VertexFormat.F32x2),
+            new(1, (int)Marshal.OffsetOf<Vertex>(nameof(UV)), VertexFormat.F32x2));
+
         public readonly Vector2 Position = pos;
+        public readonly Vector2 UV = uv;
     }
 
     internal static class Program
@@ -62,40 +65,51 @@ namespace MBG.Demo
 
             using GraphicsDevice device = GLGraphicsDevice.CreateGLDevice(window);
 
-            Vertex[] vertices =
-            [
-                new(new(-0.6f, -0.5f)),
-                new(new(0.6f, -0.5f)),
-                new(new(0, 0.6f)),
+            Vertex[] vertices = [
+                new(new(-0.5f, -0.5f), new(0, 0)),
+                new(new(0.5f, -0.5f), new(1, 0)),
+                new(new(0.5f, 0.5f), new(1, 1)),
+                new(new(-0.5f, 0.5f), new(0, 1)),
             ];
-            uint[] indices = [0, 1, 2];
+
+            uint[] indices = [0, 1, 2, 0, 2, 3];
 
             using var vbo = device.CreateBuffer(BufferUsage.Vertex, vertices);
             using var ebo = device.CreateBuffer(BufferUsage.Index, indices);
+
+            using var texture = device.CreateTexture2D(2, 2, TextureFormat.RGB8, [
+                    11, 11, 11,
+                    196, 4, 2,
+                    16, 196, 32,
+                    16, 80, 255,
+                ], TextureFilter.Nearest);
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
                 #version 330 core
 
                 layout(location = 0) in vec2 aPos;
+                layout(location = 1) in vec2 aUv;
 
-                out vec2 vFragPos;
+                out vec2 vUv;
 
                 void main() {
-                    gl_Position = vec4(aPos, 0, 1);
-                    vFragPos = aPos;
+                    gl_Position = vec4(mat2(1, 0, 0.5, 1) * aPos, 0, 1);
+                    vUv = aUv;
                 }
                 """);
             var fragmentShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
                 #version 330 core
 
-                in vec2 vFragPos;
+                in vec2 vUv;
+
+                uniform sampler2D uTexture;
 
                 out vec4 FragColor;
 
                 void main() {
-                    FragColor = vec4(abs(vFragPos), 0, 1);
+                    FragColor = texture(uTexture, vUv);
                 }
                 """);
 
@@ -106,6 +120,8 @@ namespace MBG.Demo
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
+
+            pipeline.Shader.SetTextureSlot("uTexture", 0);
 
             while (true)
             {
@@ -127,12 +143,14 @@ namespace MBG.Demo
                 var encoder = device.CreateCommandEncoder();
 
                 encoder.BeginRenderPass(renderTarget);
-                encoder.Clear(0.01f, 0.02f, 0.04f);
+                encoder.Clear(0, 0, 0);
                 encoder.SetPipeline(pipeline);
-                
+
+                encoder.SetTexture(0, texture);
+
                 encoder.SetVertexBuffer(0, vbo);
                 encoder.SetIndexBuffer(ebo);
-                
+
                 encoder.DrawIndexed(indices.Length);
                 encoder.EndRenderPass();
 

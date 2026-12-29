@@ -5,6 +5,7 @@ using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Pipelines;
 using MBG.Graphics.Resources.Vertices;
+using MBG.Graphics.Resources.Textures;
 using MBG.Platform.Windows;
 using MBG.Platform.Windows.GLFWBackend;
 using Hexa.NET.GLFW;
@@ -36,11 +37,13 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         IRenderCommandBackend IGraphicsDeviceBackend.Commands => this;
 
         private readonly HashSet<int> _enabledAttributes = [];
+        private readonly HashSet<int> _textureSlots = [];
 
         private readonly GLFWWindow _window;
         
         private readonly int _vertexArray;
         private readonly int _maxAttributes;
+        private readonly int _maxTextureSlots;
 
         private GLGraphicsDevice(GLFWWindow window)
         {
@@ -54,6 +57,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             
             _vertexArray = GL.GenVertexArray();
             _maxAttributes = GL.GetInteger(GetPName.MaxVertexAttribs);
+            _maxTextureSlots = GL.GetInteger(GetPName.MaxCombinedTextureImageUnits);
         }
 
         /// <summary>Pass to GLFWWindowSystem at application composition time.</summary>
@@ -80,6 +84,10 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
         IBufferBackend IGraphicsDeviceBackend.CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) =>
             GLBufferBackend.Create(usage, data);
+
+        ITexture2DBackend IGraphicsDeviceBackend.CreateTexture2D(int width, int height, TextureFormat format,
+            ReadOnlySpan<byte> data, TextureFilter filter, TextureAddressMode addressMode) =>
+            GLTexture2DBackend.Create(width, height, format, data, filter, addressMode);
 
         IShaderProgramBackend IGraphicsDeviceBackend.CreateShaderProgram(ShaderCode vertex, ShaderCode fragment)
         {
@@ -113,7 +121,16 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         void IGraphicsDeviceBackend.ValidateAccess() => MakeCurrent();
         bool IGraphicsDeviceBackend.SupportsShaderFormat(ShaderCodeFormat format) => format == ShaderCodeFormat.Glsl;
 
-        void IRenderCommandBackend.BeginFrame(int width, int height) => GL.Viewport(0, 0, width, height);
+        void IRenderCommandBackend.BeginFrame(int width, int height)
+        {
+            foreach (int slot in _textureSlots)
+            {
+                GL.ActiveTexture(TextureUnit.Texture0 + slot);
+                GL.BindTexture(TextureTarget.Texture2D, 0);
+            }
+            _textureSlots.Clear();
+            GL.Viewport(0, 0, width, height);
+        }
         void IRenderCommandBackend.EndFrame() { }
 
         void IRenderCommandBackend.Clear(float red, float green, float blue, float alpha)
@@ -125,6 +142,16 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         }
 
         void IRenderCommandBackend.SetViewport(int x, int y, int width, int height) => GL.Viewport(x, y, width, height);
+
+        void IRenderCommandBackend.SetTexture(int slot, ITexture2DBackend? texture)
+        {
+            if ((uint)slot >= (uint)_maxTextureSlots)
+                throw new ArgumentOutOfRangeException(nameof(slot), "Texture slot exceeds the device limit.");
+            GL.ActiveTexture(TextureUnit.Texture0 + slot);
+            GL.BindTexture(TextureTarget.Texture2D, texture is null ? 0 : ((GLTexture2DBackend)texture).Handle);
+            if (texture is null) _textureSlots.Remove(slot);
+            else _textureSlots.Add(slot);
+        }
 
         void IRenderCommandBackend.DrawIndexed(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices,
             IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat)

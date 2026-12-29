@@ -4,6 +4,7 @@ using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
+using MBG.Graphics.Resources.Textures;
 
 namespace MBG.Graphics.Devices
 {
@@ -32,6 +33,22 @@ namespace MBG.Graphics.Devices
             if (!Enum.IsDefined(usage)) throw new ArgumentOutOfRangeException(nameof(usage));
 
             return new(this, _backend.CreateBuffer(usage, data));
+        }
+
+        /// <summary>Creates a single-level texture from tightly packed rows. Empty data allocates uninitialized storage.</summary>
+        public Texture2D CreateTexture2D(int width, int height, TextureFormat format, ReadOnlySpan<byte> data = default,
+            TextureFilter filter = TextureFilter.Linear, TextureAddressMode addressMode = TextureAddressMode.Repeat)
+        {
+            EnsureAvailable();
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+            if (!Enum.IsDefined(filter)) throw new ArgumentOutOfRangeException(nameof(filter));
+            if (!Enum.IsDefined(addressMode)) throw new ArgumentOutOfRangeException(nameof(addressMode));
+            int byteSize = checked(width * height * format.GetSizeInBytes());
+            if (!data.IsEmpty && data.Length != byteSize)
+                throw new ArgumentException("Data size must match the texture size.", nameof(data));
+
+            return new(this, _backend.CreateTexture2D(width, height, format, data, filter, addressMode));
         }
 
         public bool SupportsShaderFormat(ShaderCodeFormat format)

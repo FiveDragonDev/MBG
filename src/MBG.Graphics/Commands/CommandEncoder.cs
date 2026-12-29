@@ -4,6 +4,7 @@ using MBG.Graphics.Pipelines;
 using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
+using MBG.Graphics.Resources.Textures;
 
 namespace MBG.Graphics.Commands
 {
@@ -71,6 +72,16 @@ namespace MBG.Graphics.Commands
             Track(buffer);
             _indices = buffer._backend;
             _indexFormat = typeof(T) == typeof(ushort) ? IndexFormat.UInt16 : IndexFormat.UInt32;
+        }
+
+        /// <summary>Binds a texture for subsequent draws; null clears the slot.</summary>
+        public void SetTexture(int slot, Texture2D? texture)
+        {
+            EnsurePass();
+            ArgumentOutOfRangeException.ThrowIfNegative(slot);
+            if (texture is not null) Track(texture);
+            var resource = texture?._backend;
+            _commands.Add(backend => backend.SetTexture(slot, resource));
         }
 
         public void Clear(float red, float green, float blue, float alpha = 1)

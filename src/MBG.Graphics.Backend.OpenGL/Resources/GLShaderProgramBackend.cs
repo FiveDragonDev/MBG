@@ -45,6 +45,18 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
 
         public void Use() => GL.UseProgram(_handle);
 
+        public void SetTextureSlot(string name, int slot)
+        {
+            if ((uint)slot >= (uint)GL.GetInteger(GetPName.MaxCombinedTextureImageUnits))
+                throw new ArgumentOutOfRangeException(nameof(slot), "Texture slot exceeds the device limit.");
+            int location = GL.GetUniformLocation(_handle, name);
+            if (location < 0) throw new ArgumentException("Shader input was not found or is inactive.", nameof(name));
+            int previous = GL.GetInteger(GetPName.CurrentProgram);
+            GL.UseProgram(_handle);
+            GL.Uniform1(location, slot);
+            GL.UseProgram(previous);
+        }
+
         private static int CompileShader(ShaderType type, string src)
         {
             int shader = GL.CreateShader(type);
