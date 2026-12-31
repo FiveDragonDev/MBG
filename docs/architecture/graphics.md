@@ -80,6 +80,70 @@ buffer swapping live exclusively in `MBG.Graphics.Backend.OpenGL`.
 Application composition and GLSL shader assets select OpenGL in the demo.
 The rendering loop uses the common API.
 
+### OpenGL configuration and device information
+
+```csharp
+using MBG.Graphics.Backend.OpenGL;
+using MBG.Platform.Windows;
+
+var graphics = new OpenGLBackend(new OpenGLOptions
+{
+    RequestedVersion = new Version(3, 3),
+    Profile = OpenGLProfile.Core,
+    ForwardCompatible = true,
+    DepthBits = 24,
+    StencilBits = 8,
+    Samples = 0,
+});
+using var windows = graphics.CreateWindowSystem();
+using var window = windows.CreateWindow(new WindowCreateInfo
+{
+    Title = "MBG", Width = 800, Height = 600,
+});
+using var device = graphics.CreateDevice(window);
+Console.WriteLine(device.Information);
+var (width, height) = window.GetFramebufferSize();
+```
+
+Options are immutable, validated by the backend constructor before native
+initialization, and held per backend instance. `RequestedVersion` is a major/minor
+desktop GL version >= 3.3: GLFW gets exactly that request, in **one attempt**.
+There is no retry/fallback. Device creation accepts an actual version equal to or
+greater than the request, but rejects a lower version. Profile, debug flag and
+forward-compatible flag must match exactly. Compatibility profile requires
+`ForwardCompatible = false`. OS/driver restrictions can still reject valid options.
+
+Depth/stencil bits are minimum requirements (zero means no requirement). Samples
+is zero for disabled MSAA, or a minimum >= 2. `SrgbCapable = true` requires sRGB
+default-framebuffer encoding and enables framebuffer sRGB conversion; false does
+not require linear encoding but disables conversion. MSAA is enabled only when
+requested. GLFW framebuffer hints are preferences, so the backend checks actual
+attachment sizes/encoding and sample count before allocating its VAO. A driver
+that ignores a hint is rejected with requested and actual settings in the error.
+An incompatible window remains caller-owned and must be disposed normally.
+Failed device creation restores the previous current context.
+
+`GraphicsDevice.Information` is an immutable driver/implementation snapshot;
+external backends may return null until they implement this optional contract.
+It exposes actual GL/GLSL strings, vendor, renderer, texture-size, combined texture
+unit and vertex-attribute limits. These are driver limits, not promises that every
+shader stage can use all combined texture units. `ImplementedFeatures` lists only
+MBG's indexed triangles, single-level 2D textures, alpha blending and depth testing.
+Compute, instancing, offscreen targets and double vertex inputs are not enabled by
+a newer context. Cast to `OpenGLDeviceInformation` for numeric context version,
+profile, context flags, framebuffer properties and driver debug-output support.
+Shader source, including `#version`, is passed unchanged to the driver.
+
+With `DebugContext = true`, GL 4.3 or `GL_KHR_debug` enables synchronous debug
+output to `System.Diagnostics.Trace`. The delegate stays rooted until unregistered
+at device disposal (or failed initialization). Debug extensions are not required
+for ordinary rendering; a debug context without KHR/core output remains usable.
+
+The old static `GLGraphicsDevice.ConfigureWindow/CreateGLDevice` pair is obsolete
+and retained only for source migration with default options. The primary API is
+`OpenGLBackend`. Advanced composition can pass **that instance's** `ConfigureWindow`
+to `GLFWWindowSystem` and later call its `CreateDevice`; no global options exist.
+
 The present scope is one presentation target per device, one presentation pass per
 encoder, vertex buffer slot 0, vertex/index buffers and indexed triangles.
 Offscreen render targets, multiple queues, compute dispatch and instanced
@@ -198,11 +262,16 @@ disposed resources, and single-use submissions including execution failures.
 
 `dotnet run --project tests/MBG.Graphics.OpenGL.Smoke/MBG.Graphics.OpenGL.Smoke.csproj`
 is a separate opt-in native executable requiring a desktop with OpenGL 3.3. It
-uses hidden windows and two contexts to check context activation, recording,
-uploads, repeated draws, Clear/depth mask, pixel output, presentation and disposal.
+uses hidden windows to check context/version/profile validation, debug callback
+lifetime, MSAA, hint isolation, failed creation, recording without context
+activation, clear, presentation and disposal. Its debug/MSAA checks require GL 4.3
+and 4x MSAA. The sRGB probe reports a rejected strict request as a driver limitation.
 It is built by the solution but is not executed by `dotnet test`.
 `dotnet run --project examples/MBG.Demo/MBG.Demo.csproj -- --smoke` runs the normal
 demo workflow for three frames and exits, for a bounded desktop smoke check.
+
+`dotnet test tests/MBG.Graphics.OpenGL.Tests` validates options and actual-context
+acceptance (including rejection of version fallback) without native initialization.
 
 ## Next lifetime stage (not implemented)
 

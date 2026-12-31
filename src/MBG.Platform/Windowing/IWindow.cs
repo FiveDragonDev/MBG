@@ -1,4 +1,4 @@
-﻿namespace MBG.Platform.Windows
+﻿namespace MBG.Platform.Windowing
 {
     public interface IWindow : IDisposable
     {
@@ -7,8 +7,7 @@
         int Width { get; }
         int Height { get; }
 
-        int FramebufferWidth { get; }
-        int FramebufferHeight { get; }
+        (int Width, int Height) FramebufferSize { get; }
 
         bool IsFocused { get; }
         bool IsVisible { get; }

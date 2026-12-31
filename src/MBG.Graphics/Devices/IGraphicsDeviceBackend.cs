@@ -12,6 +12,8 @@ namespace MBG.Graphics.Devices
 
     public interface IGraphicsDeviceBackend : IDisposable
     {
+        GraphicsDeviceInformation? Information => null;
+
         IRenderCommandBackend Commands { get; }
         
         IBufferBackend CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) where T : unmanaged;

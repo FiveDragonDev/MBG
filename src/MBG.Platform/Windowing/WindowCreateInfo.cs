@@ -1,4 +1,4 @@
-﻿namespace MBG.Platform.Windows
+﻿namespace MBG.Platform.Windowing
 {
     public enum WindowMode : byte { Windowed, Borderless, Fullscreen }
 

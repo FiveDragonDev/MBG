@@ -1,7 +1,8 @@
 ﻿using Hexa.NET.GLFW;
+using MBG.Platform.Windowing;
 using System.Runtime.InteropServices;
 
-namespace MBG.Platform.Windows.GLFWBackend
+namespace MBG.Platform.Windowing.GLFWBackend
 {
     public sealed class GLFWWindow : IWindow
     {
@@ -42,22 +43,13 @@ namespace MBG.Platform.Windows.GLFWBackend
             }
         }
 
-        public int FramebufferWidth
+        public (int Width, int Height) FramebufferSize
         {
             get
             {
                 int width = 0, height = 0;
                 GLFW.GetFramebufferSize(Handle, ref width, ref height);
-                return width;
-            }
-        }
-        public int FramebufferHeight
-        {
-            get
-            {
-                int width = 0, height = 0;
-                GLFW.GetFramebufferSize(Handle, ref width, ref height);
-                return height;
+                return (width, height);
             }
         }
 
@@ -141,47 +133,59 @@ namespace MBG.Platform.Windows.GLFWBackend
                 throw new ArgumentException("Unknown window mode or state.", nameof(info));
 
             GLFW.DefaultWindowHints();
-            GLFW.WindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_NO_API);
-            configureNativeWindow?.Invoke();
-
-            GLFW.WindowHint(GLFW.GLFW_RESIZABLE, info.Resizable ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
-            GLFW.WindowHint(GLFW.GLFW_VISIBLE, info.Visible ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
-            GLFW.WindowHint(GLFW.GLFW_DECORATED, info.Mode == WindowMode.Borderless ? GLFW.GLFW_FALSE : GLFW.GLFW_TRUE);
-
-            GLFWmonitorPtr monitor = GLFWmonitorPtr.Null;
-            int width = info.Width, height = info.Height;
-
-            if (info.Mode == WindowMode.Fullscreen)
+            try
             {
-                monitor = GLFW.GetPrimaryMonitor();
-                if (monitor.IsNull) throw new InvalidOperationException("No primary monitor is available.");
+                GLFW.WindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_NO_API);
+                configureNativeWindow?.Invoke();
 
-                var mode = GLFW.GetVideoMode(monitor);
-                width = mode.Width;
-                height = mode.Height;
-            }
-            else if (info.Mode == WindowMode.Borderless)
-            {
-                var mon = GLFW.GetPrimaryMonitor();
-                if (!mon.IsNull)
+                GLFW.WindowHint(GLFW.GLFW_RESIZABLE, info.Resizable ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+                GLFW.WindowHint(GLFW.GLFW_VISIBLE, info.Visible ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+                GLFW.WindowHint(GLFW.GLFW_DECORATED, info.Mode == WindowMode.Borderless ? GLFW.GLFW_FALSE : GLFW.GLFW_TRUE);
+
+                GLFWmonitorPtr monitor = GLFWmonitorPtr.Null;
+                int width = info.Width, height = info.Height;
+
+                if (info.Mode == WindowMode.Fullscreen)
                 {
-                    int x = 0, y = 0;
-                    GLFW.GetMonitorWorkarea(mon, ref x, ref y, ref width, ref height);
+                    monitor = GLFW.GetPrimaryMonitor();
+                    if (monitor.IsNull) throw new InvalidOperationException("No primary monitor is available.");
+
+                    var mode = GLFW.GetVideoMode(monitor);
+                    width = mode.Width;
+                    height = mode.Height;
+                }
+                else if (info.Mode == WindowMode.Borderless)
+                {
+                    var mon = GLFW.GetPrimaryMonitor();
+                    if (!mon.IsNull)
+                    {
+                        int x = 0, y = 0;
+                        GLFW.GetMonitorWorkarea(mon, ref x, ref y, ref width, ref height);
+                    }
+                }
+
+                var handle = GLFW.CreateWindow(width, height, info.Title, monitor, GLFWwindowPtr.Null);
+                if (handle.IsNull) throw GLFWWindowSystem.NativeError("GLFW window/context creation failed");
+
+                try
+                {
+                    GLFWWindow window = new(handle);
+
+                    switch (info.State)
+                    {
+                        case WindowState.Maximized: GLFW.MaximizeWindow(handle); break;
+                        case WindowState.Minimized: GLFW.IconifyWindow(handle); break;
+                    }
+
+                    return window;
+                }
+                catch
+                {
+                    GLFW.DestroyWindow(handle);
+                    throw;
                 }
             }
-
-            var handle = GLFW.CreateWindow(width, height, info.Title, monitor, GLFWwindowPtr.Null);
-            if (handle.IsNull) throw new Exception("Window creation failed.");
-
-            GLFWWindow window = new(handle);
-
-            switch (info.State)
-            {
-                case WindowState.Maximized: GLFW.MaximizeWindow(handle); break;
-                case WindowState.Minimized: GLFW.IconifyWindow(handle); break;
-            }
-
-            return window;
+            finally { GLFW.DefaultWindowHints(); }
         }
 
         public void Close() => GLFW.SetWindowShouldClose(Handle, GLFW.GLFW_TRUE);
@@ -215,7 +219,7 @@ namespace MBG.Platform.Windows.GLFWBackend
             }
 
             GLFW.DestroyWindow(Handle);
-            
+
             _disposed = true;
 
             _active.Clear();

@@ -62,8 +62,9 @@ or the [motion and collision setup](docs/game/README.md#setup).
 
 ## Rendering usage
 
-Construct `GLFWWindowSystem(GLGraphicsDevice.ConfigureWindow)`, create a window,
-then call `GLGraphicsDevice.CreateGLDevice(window)`. For each frame:
+Construct `var graphics = new OpenGLBackend(options)`, then use
+`graphics.CreateWindowSystem()`, `windows.CreateWindow(windowInfo)` and
+`graphics.CreateDevice(window)`. For each frame:
 
 ```text
 ProcessEvents → PollEvents → read framebuffer dimensions

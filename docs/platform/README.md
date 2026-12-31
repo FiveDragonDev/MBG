@@ -27,9 +27,9 @@ while (window.IsOpen)
 }
 ```
 
-This creates a window without a graphics context. For OpenGL, pass
-`GLGraphicsDevice.ConfigureWindow` to the window-system constructor, then create
-the device with `GLGraphicsDevice.CreateGLDevice(window)`.
+This creates a window without a graphics context. For OpenGL, construct an
+`OpenGLBackend(options)`, use its `CreateWindowSystem()`, create the window,
+then call `graphics.CreateDevice(window)` with the same backend instance.
 
 All active GLFW window systems must be created on the same thread. Window access,
 event pumping and graphics operations run on that thread; use the main thread on
@@ -80,14 +80,17 @@ retained. Programmatic `Close()` sets the flag directly and does not enqueue a
 
 ## Framebuffer sizing
 
-`Width`/`Height` are window dimensions; `FramebufferWidth`/`FramebufferHeight` are
+`Width`/`Height` are window dimensions; `GetFramebufferSize()` returns both
+pixel dimensions with one native query. `FramebufferWidth`/`FramebufferHeight` are
 pixel dimensions and can differ under display scaling. Use framebuffer dimensions
 for `PresentationTarget.Resize` and viewports. Skip rendering when either is zero;
 `Resize` accepts only positive dimensions. The demo waits for events in this state.
 
-`GLFWWindow.NativeHandle` is borrowed. Access validates the creating thread and
+`GLFWWindow.Handle` is borrowed. Access validates the creating thread and
 window lifetime; retaining the native pointer does not extend that lifetime.
 Native window hints are reset for each creation, then the optional configuration
-callback runs, followed by the mode/visibility/resizability hints.
+callback runs, followed by the mode/visibility/resizability hints. Hints are also
+reset in `finally`, including failed callbacks/creation. GLFW initialization and
+creation errors include the native error code and description.
 
 Source: [window contracts and GLFW implementation](../../src/MBG.Platform/Windowing).

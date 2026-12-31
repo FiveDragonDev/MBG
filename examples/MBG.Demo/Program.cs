@@ -2,14 +2,13 @@
 using MBG.Engine.Scheduling.Systems;
 using MBG.Game.Base.Components;
 using MBG.Game.Physics.Components;
-using MBG.Graphics.Backend.OpenGL.Devices;
+using MBG.Graphics.Backend.OpenGL;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Vertices;
 using MBG.Graphics.Resources.Shaders;
-using MBG.Platform.Windows;
-using MBG.Platform.Windows.GLFWBackend;
+using MBG.Platform.Windowing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using MBG.Graphics.Resources.Textures;
@@ -54,7 +53,13 @@ namespace MBG.Demo
     {
         private static int Main(string[] args)
         {
-            using IWindowSystem windowSystem = new GLFWWindowSystem(GLGraphicsDevice.ConfigureWindow);
+            OpenGLBackend graphics = new(new OpenGLOptions
+            {
+                RequestedVersion = new(4, 4),
+                Profile = OpenGLProfile.Core,
+            });
+
+            using var windowSystem = graphics.CreateWindowSystem();
             using var window = windowSystem.CreateWindow(new WindowCreateInfo()
             {
                 Title = "MBG.Demo",
@@ -63,7 +68,7 @@ namespace MBG.Demo
                 Visible = true,
             });
 
-            using GraphicsDevice device = GLGraphicsDevice.CreateGLDevice(window);
+            using GraphicsDevice device = graphics.CreateDevice(window);
 
             Vertex[] vertices = [
                 new(new(-0.5f, -0.5f), new(0, 0)),
@@ -86,7 +91,7 @@ namespace MBG.Demo
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
-                #version 330 core
+                #version 440 core
 
                 layout(location = 0) in vec2 aPos;
                 layout(location = 1) in vec2 aUv;
@@ -100,7 +105,7 @@ namespace MBG.Demo
                 """);
             var fragmentShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
-                #version 330 core
+                #version 440 core
 
                 in vec2 vUv;
 
@@ -130,7 +135,7 @@ namespace MBG.Demo
                 _ = window.PollEvents();
                 if (!window.IsOpen) break;
 
-                int width = window.FramebufferWidth, height = window.FramebufferHeight;
+                var (width, height) = window.FramebufferSize;
                 if (width == 0 || height == 0)
                 {
                     windowSystem.WaitEvents();

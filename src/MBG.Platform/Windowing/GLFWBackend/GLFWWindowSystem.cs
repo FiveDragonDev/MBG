@@ -1,6 +1,6 @@
 ﻿using Hexa.NET.GLFW;
 
-namespace MBG.Platform.Windows.GLFWBackend
+namespace MBG.Platform.Windowing.GLFWBackend
 {
     public sealed class GLFWWindowSystem : IWindowSystem
     {
@@ -26,7 +26,7 @@ namespace MBG.Platform.Windows.GLFWBackend
 
                 if (_instances == 0)
                 {
-                    if (GLFW.Init() == 0) throw new InvalidOperationException("GLFW initialization failed.");
+                    if (GLFW.Init() == 0) throw NativeError("GLFW initialization failed");
                     _ownerThread = Environment.CurrentManagedThreadId;
                 }
 
@@ -41,6 +41,13 @@ namespace MBG.Platform.Windows.GLFWBackend
             var window = GLFWWindow.Create(info, _configureNativeWindow);
             _windows.Add(window);
             return window;
+        }
+
+        internal static unsafe InvalidOperationException NativeError(string operation)
+        {
+            byte* description = null;
+            int code = GLFW.GetError(&description);
+            return new InvalidOperationException($"{operation}: GLFW 0x{code:X}: {System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)description) ?? "No error description"}");
         }
 
         public void ProcessEvents()

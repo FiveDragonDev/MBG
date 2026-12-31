@@ -6,12 +6,12 @@ using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Pipelines;
 using MBG.Graphics.Resources.Vertices;
 using MBG.Graphics.Resources.Textures;
-using MBG.Platform.Windows;
-using MBG.Platform.Windows.GLFWBackend;
+using MBG.Platform.Windowing;
 using Hexa.NET.GLFW;
 using System.Text;
 using OpenTK;
 using OpenTK.Graphics.OpenGL4;
+using MBG.Platform.Windowing.GLFWBackend;
 
 namespace MBG.Graphics.Backend.OpenGL.Devices
 {
@@ -30,14 +30,18 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
             public BlendState BlendState { get; } = blendState;
             public DepthState DepthState { get; } = depthState;
-            
+
             public void Dispose() { }
         }
 
+
+        GraphicsDeviceInformation IGraphicsDeviceBackend.Information => Information;
         IRenderCommandBackend IGraphicsDeviceBackend.Commands => this;
 
         internal int MaxTextureSlots => _maxTextureSlots;
         internal int MaxTextureSize { get; }
+
+        public OpenGLDeviceInformation Information { get; }
 
         private readonly HashSet<int> _enabledAttributes = [];
         private readonly Dictionary<int, int> _textures = [];
@@ -59,53 +63,129 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         private readonly int _maxAttributes;
         private readonly int _maxTextureSlots;
 
+        private DebugProc? _debugCallback;
         private readonly GLFWWindow _window;
 
-        private GLGraphicsDevice(GLFWWindow window)
+        private GLGraphicsDevice(GLFWWindow window, OpenGLOptions options)
         {
             _window = window;
             if (GLFW.GetWindowAttrib(window.Handle, GLFW.GLFW_CLIENT_API) != GLFW.GLFW_OPENGL_API)
-                throw new ArgumentException("Create this window using GLGraphicsDevice.ConfigureWindow.", nameof(window));
+                throw new ArgumentException("The window has no desktop OpenGL context. Create it using OpenGLBackend.CreateWindowSystem().", nameof(window));
 
             MakeCurrent();
-            
+
             GL.LoadBindings(new Bindings());
-            
-            _vertexArray = GL.GenVertexArray();
+
             _maxAttributes = GL.GetInteger(GetPName.MaxVertexAttribs);
             _maxTextureSlots = GL.GetInteger(GetPName.MaxCombinedTextureImageUnits);
             MaxTextureSize = GL.GetInteger(GetPName.MaxTextureSize);
 
-            GL.UseProgram(0);
-            GL.BindBuffer(BufferTarget.CopyWriteBuffer, 0);
-            for (int slot = 0; slot < _maxTextureSlots; slot++)
+            var version = new Version(GL.GetInteger(GetPName.MajorVersion), GL.GetInteger(GetPName.MinorVersion));
+            int flags = GL.GetInteger(GetPName.ContextFlags);
+
+            GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, FramebufferAttachment.BackLeft,
+                FramebufferParameterName.FramebufferAttachmentColorEncoding, out int encoding);
+
+            int depthBits = GetAttachmentSize(FramebufferAttachment.Depth, FramebufferParameterName.FramebufferAttachmentDepthSize);
+            int stencilBits = GetAttachmentSize(FramebufferAttachment.Stencil, FramebufferParameterName.FramebufferAttachmentStencilSize);
+            bool debugOutput = version >= new Version(4, 3);
+            for (int i = 0; i < GL.GetInteger(GetPName.NumExtensions); i++)
+                debugOutput |= GL.GetString(StringNameIndexed.Extensions, i) == "GL_KHR_debug";
+
+            Information = new(version, GL.GetString(StringName.Version), GL.GetString(StringName.ShadingLanguageVersion),
+                GL.GetString(StringName.Vendor), GL.GetString(StringName.Renderer), MaxTextureSize, _maxTextureSlots, _maxAttributes)
             {
-                GL.ActiveTexture(TextureUnit.Texture0 + slot);
-                GL.BindTexture(TextureTarget.Texture2D, 0);
+                Profile = (GL.GetInteger(GetPName.ContextProfileMask) & 1) != 0 ? OpenGLProfile.Core : OpenGLProfile.Compatibility,
+                DebugContext = (flags & 2) != 0,
+                ForwardCompatible = (flags & 1) != 0,
+                DriverSupportsDebugOutput = debugOutput,
+                DepthBits = depthBits,
+                StencilBits = stencilBits,
+                Samples = GL.GetInteger(GetPName.Samples),
+                SrgbCapable = encoding == 0x8C40
+            };
+
+            ValidateConfiguration(options, Information);
+
+            try
+            {
+                _vertexArray = GL.GenVertexArray();
+                
+                if (options.SrgbCapable) GL.Enable(EnableCap.FramebufferSrgb);
+                else GL.Disable(EnableCap.FramebufferSrgb);
+                
+                if (options.Samples > 0) GL.Enable(EnableCap.Multisample);
+                else GL.Disable(EnableCap.Multisample);
+
+                if (options.DebugContext && debugOutput)
+                {
+                    _debugCallback = (source, type, id, severity, length, message, user) =>
+                    {
+                        try { System.Diagnostics.Trace.WriteLine($"OpenGL {severity} ({id}): {System.Runtime.InteropServices.Marshal.PtrToStringAnsi(message, length)}"); }
+                        catch { }
+                    };
+                
+                    GL.DebugMessageCallback(_debugCallback, IntPtr.Zero);
+                    GL.Enable(EnableCap.DebugOutput);
+                    GL.Enable(EnableCap.DebugOutputSynchronous);
+                }
+
+                GL.UseProgram(0);
+                GL.BindBuffer(BufferTarget.CopyWriteBuffer, 0);
+
+                for (int slot = 0; slot < _maxTextureSlots; slot++)
+                {
+                    GL.ActiveTexture(TextureUnit.Texture0 + slot);
+                    GL.BindTexture(TextureTarget.Texture2D, 0);
+                }
+                GL.ActiveTexture(TextureUnit.Texture0);
             }
-            GL.ActiveTexture(TextureUnit.Texture0);
+            catch
+            {
+                DetachDebugOutput();
+                if (_vertexArray != 0) GL.DeleteVertexArray(_vertexArray);
+                throw;
+            }
         }
 
-        /// <summary>Pass to GLFWWindowSystem at application composition time.</summary>
-        public static void ConfigureWindow()
+        private static int GetAttachmentSize(FramebufferAttachment attachment, FramebufferParameterName sizeParameter)
         {
-            GLFW.WindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_OPENGL_API);
+            GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, attachment,
+                FramebufferParameterName.FramebufferAttachmentObjectType, out int type);
 
-            GLFW.WindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 3);
-            GLFW.WindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 3);
-            
-            GLFW.WindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_CORE_PROFILE);
-
-            GLFW.WindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
+            if (type == 0) return 0; // GL_NONE: querying a size would generate INVALID_OPERATION.
+            GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, attachment, sizeParameter, out int size);
+            return size;
         }
 
-        public static GraphicsDevice CreateGLDevice(IWindow window)
+        internal static void ValidateConfiguration(OpenGLOptions request, OpenGLDeviceInformation actual)
+        {
+            if (actual.ContextVersion < request.RequestedVersion || actual.Profile != request.Profile ||
+                actual.DebugContext != request.DebugContext || actual.ForwardCompatible != request.ForwardCompatible ||
+                actual.DepthBits < request.DepthBits || actual.StencilBits < request.StencilBits ||
+                (request.SrgbCapable && !actual.SrgbCapable) ||
+                (request.Samples == 0 ? actual.Samples != 0 : actual.Samples < request.Samples))
+                throw new NotSupportedException($"OpenGL context does not satisfy the request {request}. Actual: {actual}.");
+        }
+
+        internal static GraphicsDevice CreateGLDevice(IWindow window, OpenGLOptions options)
         {
             ArgumentNullException.ThrowIfNull(window);
             if (window is not GLFWWindow glfwWindow)
                 throw new NotSupportedException("This OpenGL adapter requires a GLFW window.");
 
-            return new(new GLGraphicsDevice(glfwWindow));
+            var previous = GLFW.GetCurrentContext();
+            try
+            {
+                var backend = new GLGraphicsDevice(glfwWindow, options);
+                try { return new(backend); }
+                catch { ((IDisposable)backend).Dispose(); throw; }
+            }
+            catch
+            {
+                GLFW.MakeContextCurrent(previous);
+                throw;
+            }
         }
 
         IBufferBackend IGraphicsDeviceBackend.CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) =>
@@ -253,7 +333,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             }
 
             pipeline.Shader.Use();
-            
+
             GL.DrawElements(PrimitiveType.Triangles, indexCount,
                 shortIndices ? DrawElementsType.UnsignedShort : DrawElementsType.UnsignedInt,
                 (nint)checked((long)indexOffset * (shortIndices ? 2 : 4)));
@@ -325,7 +405,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
             >= VertexFormat.UN8 and <= VertexFormat.UN8x4 or
             >= VertexFormat.U8 and <= VertexFormat.U8x4 => VertexAttribPointerType.UnsignedByte,
-            
+
             >= VertexFormat.SN8 and <= VertexFormat.SN8x4 or
             >= VertexFormat.I8 and <= VertexFormat.I8x4 => VertexAttribPointerType.Byte,
 
@@ -334,13 +414,13 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
             >= VertexFormat.SN16 and <= VertexFormat.SN16x4 or
             >= VertexFormat.I16 and <= VertexFormat.I16x4 => VertexAttribPointerType.Short,
-            
+
             >= VertexFormat.U32 and <= VertexFormat.U32x4 => VertexAttribPointerType.UnsignedInt,
             >= VertexFormat.I32 and <= VertexFormat.I32x4 => VertexAttribPointerType.Int,
-            
+
             VertexFormat.UN10_10_10_2 => VertexAttribPointerType.UnsignedInt2101010Rev,
             VertexFormat.SN10_10_10_2 => VertexAttribPointerType.Int2101010Rev,
-            
+
             _ => throw new NotSupportedException($"Unsupported vertex format: {format}.")
         };
 
@@ -350,11 +430,21 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             GLFW.MakeContextCurrent(_window.Handle);
         }
 
+        private void DetachDebugOutput()
+        {
+            if (_debugCallback is null) return;
+
+            GL.DebugMessageCallback(null!, IntPtr.Zero);
+            GC.KeepAlive(_debugCallback);
+            _debugCallback = null;
+        }
+
         void IDisposable.Dispose()
         {
             if (_disposed) return;
             MakeCurrent();
             GL.Finish();
+            DetachDebugOutput();
             GL.DeleteVertexArray(_vertexArray);
             _disposed = true;
         }

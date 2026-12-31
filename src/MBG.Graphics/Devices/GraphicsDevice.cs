@@ -10,6 +10,8 @@ namespace MBG.Graphics.Devices
 {
     public sealed class GraphicsDevice : IDisposable
     {
+        public GraphicsDeviceInformation? Information => _backend.Information;
+
         public PresentationTarget PresentationTarget { get; }
 
         public bool IsDisposed { get; private set; }
