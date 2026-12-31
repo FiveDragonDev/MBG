@@ -6,11 +6,13 @@
   <Project Path="src/MBG.Engine/MBG.Engine.csproj" />
   <Project Path="src/MBG.Game/MBG.Game.csproj" />
 
-  <Project Path="src/MBG.Graphics/MBG.Graphics.csproj" />
   <Project Path="src/MBG.Platform/MBG.Platform.csproj" />
+  <Project Path="src/MBG.Graphics/MBG.Graphics.csproj" />
 
   <Project Path="src/MBG.Graphics.Backend.OpenGL/MBG.Graphics.Backend.OpenGL.csproj" />
 
   <Project Path="tests/MBG.Core.Tests/MBG.Core.Tests.csproj" />
   <Project Path="tests/MBG.Engine.Tests/MBG.Engine.Tests.csproj" />
+  <Project Path="tests/MBG.Graphics.Tests/MBG.Graphics.Tests.csproj" />
+
 </Solution>

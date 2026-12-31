@@ -1,4 +1,5 @@
 ﻿using MBG.Graphics.Resources.Buffers;
+using MBG.Graphics.Backend.OpenGL.Devices;
 using OpenTK.Graphics.OpenGL4;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -16,23 +17,24 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
 
         private readonly int _handle;
 
-        private GLBufferBackend(int handle) => _handle = handle;
+        private readonly GLGraphicsDevice _device;
 
-        internal static GLBufferBackend Create<T>(BufferUsage usage, ReadOnlySpan<T> data) where T : unmanaged
+        private GLBufferBackend(GLGraphicsDevice device, int handle) => (_device, _handle) = (device, handle);
+
+        internal static GLBufferBackend Create<T>(GLGraphicsDevice device, BufferUsage usage, ReadOnlySpan<T> data) where T : unmanaged
         {
             var byteSize = checked(data.Length * Unsafe.SizeOf<T>());
+            device.MakeCurrent();
             var handle = GL.GenBuffer();
 
             const BufferTarget target = BufferTarget.CopyWriteBuffer;
 
-            GL.BindBuffer(target, handle);
+            device.BindCopyWriteBuffer(handle);
 
             if (data.IsEmpty) GL.BufferData(target, byteSize, nint.Zero, BufferUsageHint.StaticDraw);
             else GL.BufferData(target, byteSize, ref MemoryMarshal.GetReference(data), BufferUsageHint.StaticDraw);
             
-            GL.BindBuffer(target, 0);
-
-            return new(handle)
+            return new(device, handle)
             {
                 ElementCount = data.Length,
                 ByteSize = byteSize,
@@ -51,11 +53,11 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             int size = checked(data.Length * elementSize);
             int offset = checked(elementOffset * elementSize);
 
-            GL.BindBuffer(BufferTarget.CopyWriteBuffer, _handle);
+            _device.MakeCurrent();
+            _device.BindCopyWriteBuffer(_handle);
             GL.BufferSubData(BufferTarget.CopyWriteBuffer, offset, size, ref MemoryMarshal.GetReference(data));
-            GL.BindBuffer(BufferTarget.CopyWriteBuffer, 0);
         }
 
-        public void Dispose() => GL.DeleteBuffer(_handle);
+        public void Dispose() => _device.DeleteBuffer(this);
     }
 }

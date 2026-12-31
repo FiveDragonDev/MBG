@@ -1,4 +1,5 @@
 using MBG.Graphics.Resources.Textures;
+using MBG.Graphics.Backend.OpenGL.Devices;
 using OpenTK.Graphics.OpenGL4;
 using System.Runtime.InteropServices;
 
@@ -12,15 +13,18 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
 
         internal int Handle { get; }
 
-        private GLTexture2DBackend(int handle, int width, int height, TextureFormat format)
+        private readonly GLGraphicsDevice _device;
+
+        private GLTexture2DBackend(GLGraphicsDevice device, int handle, int width, int height, TextureFormat format)
         {
+            _device = device;
             Handle = handle;
             Width = width;
             Height = height;
             Format = format;
         }
 
-        internal static GLTexture2DBackend Create(int width, int height, TextureFormat format, ReadOnlySpan<byte> data,
+        internal static GLTexture2DBackend Create(GLGraphicsDevice device, int width, int height, TextureFormat format, ReadOnlySpan<byte> data,
             TextureFilter filter, TextureAddressMode addressMode)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -28,7 +32,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             int byteSize = checked(width * height * format.GetSizeInBytes());
             if (!data.IsEmpty && data.Length != byteSize)
                 throw new ArgumentException("Data size must match the texture size.", nameof(data));
-            int maxSize = GL.GetInteger(GetPName.MaxTextureSize);
+            int maxSize = device.MaxTextureSize;
             if (width > maxSize || height > maxSize)
                 throw new ArgumentException("Texture size exceeds the device limit.");
 
@@ -47,6 +51,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 _ => throw new ArgumentOutOfRangeException(nameof(addressMode))
             };
 
+            device.MakeCurrent();
             int previous = GL.GetInteger(GetPName.TextureBinding2D);
             int alignment = GL.GetInteger(GetPName.UnpackAlignment);
             int handle = GL.GenTexture();
@@ -63,7 +68,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 else
                     GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, PixelType.UnsignedByte,
                         ref MemoryMarshal.GetReference(data));
-                return new(handle, width, height, format);
+                return new(device, handle, width, height, format);
             }
             catch
             {
@@ -88,6 +93,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             if (data.Length != checked(width * height * Format.GetSizeInBytes()))
                 throw new ArgumentException("Data size must match the texture region.", nameof(data));
 
+            _device.MakeCurrent();
             int previous = GL.GetInteger(GetPName.TextureBinding2D);
             int alignment = GL.GetInteger(GetPName.UnpackAlignment);
             try
@@ -113,6 +119,6 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 
-        public void Dispose() => GL.DeleteTexture(Handle);
+        public void Dispose() => _device.DeleteTexture(Handle);
     }
 }

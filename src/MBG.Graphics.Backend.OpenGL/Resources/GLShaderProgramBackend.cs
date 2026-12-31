@@ -1,4 +1,5 @@
 ﻿using MBG.Graphics.Resources.Shaders;
+using MBG.Graphics.Backend.OpenGL.Devices;
 using OpenTK.Graphics.OpenGL4;
 
 namespace MBG.Graphics.Backend.OpenGL.Resources
@@ -7,10 +8,13 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
     {
         private readonly int _handle;
 
-        private GLShaderProgramBackend(int handle) => _handle = handle;
+        private readonly GLGraphicsDevice _device;
 
-        public static GLShaderProgramBackend Create(string vertexShaderSource, string fragmentShaderSource)
+        private GLShaderProgramBackend(GLGraphicsDevice device, int handle) => (_device, _handle) = (device, handle);
+
+        public static GLShaderProgramBackend Create(GLGraphicsDevice device, string vertexShaderSource, string fragmentShaderSource)
         {
+            device.MakeCurrent();
             int vs = CompileShader(ShaderType.VertexShader, vertexShaderSource);
             int fs = 0, handle = 0;
 
@@ -29,7 +33,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 GL.DetachShader(handle, vs);
                 GL.DetachShader(handle, fs);
                 
-                return new(handle);
+                return new(device, handle);
             }
             catch
             {
@@ -43,18 +47,17 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             }
         }
 
-        public void Use() => GL.UseProgram(_handle);
+        public void Use() => _device.UseProgram(_handle);
 
         public void SetTextureSlot(string name, int slot)
         {
-            if ((uint)slot >= (uint)GL.GetInteger(GetPName.MaxCombinedTextureImageUnits))
+            if ((uint)slot >= (uint)_device.MaxTextureSlots)
                 throw new ArgumentOutOfRangeException(nameof(slot), "Texture slot exceeds the device limit.");
+            _device.MakeCurrent();
             int location = GL.GetUniformLocation(_handle, name);
             if (location < 0) throw new ArgumentException("Shader input was not found or is inactive.", nameof(name));
-            int previous = GL.GetInteger(GetPName.CurrentProgram);
-            GL.UseProgram(_handle);
+            Use();
             GL.Uniform1(location, slot);
-            GL.UseProgram(previous);
         }
 
         private static int CompileShader(ShaderType type, string src)
@@ -76,6 +79,6 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             return shader;
         }
 
-        public void Dispose() => GL.DeleteProgram(_handle);
+        public void Dispose() => _device.DeleteProgram(_handle);
     }
 }

@@ -36,14 +36,30 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
         IRenderCommandBackend IGraphicsDeviceBackend.Commands => this;
 
-        private readonly HashSet<int> _enabledAttributes = [];
-        private readonly HashSet<int> _textureSlots = [];
+        internal int MaxTextureSlots => _maxTextureSlots;
+        internal int MaxTextureSize { get; }
 
-        private readonly GLFWWindow _window;
-        
+        private readonly HashSet<int> _enabledAttributes = [];
+        private readonly Dictionary<int, int> _textures = [];
+
+        private VertexLayout? _layout;
+        private GLBufferBackend? _vertices, _indices;
+
+        private int _activeTexture;
+        private int _program;
+        private int _copyWriteBuffer;
+        private bool _vertexArrayBound;
+        private BlendState? _blend;
+        private DepthState? _depth;
+        private bool? _depthWrite;
+        private int? _swapInterval;
+        private bool _disposed;
+
         private readonly int _vertexArray;
         private readonly int _maxAttributes;
         private readonly int _maxTextureSlots;
+
+        private readonly GLFWWindow _window;
 
         private GLGraphicsDevice(GLFWWindow window)
         {
@@ -58,6 +74,16 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             _vertexArray = GL.GenVertexArray();
             _maxAttributes = GL.GetInteger(GetPName.MaxVertexAttribs);
             _maxTextureSlots = GL.GetInteger(GetPName.MaxCombinedTextureImageUnits);
+            MaxTextureSize = GL.GetInteger(GetPName.MaxTextureSize);
+
+            GL.UseProgram(0);
+            GL.BindBuffer(BufferTarget.CopyWriteBuffer, 0);
+            for (int slot = 0; slot < _maxTextureSlots; slot++)
+            {
+                GL.ActiveTexture(TextureUnit.Texture0 + slot);
+                GL.BindTexture(TextureTarget.Texture2D, 0);
+            }
+            GL.ActiveTexture(TextureUnit.Texture0);
         }
 
         /// <summary>Pass to GLFWWindowSystem at application composition time.</summary>
@@ -83,18 +109,18 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         }
 
         IBufferBackend IGraphicsDeviceBackend.CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) =>
-            GLBufferBackend.Create(usage, data);
+            GLBufferBackend.Create(this, usage, data);
 
         ITexture2DBackend IGraphicsDeviceBackend.CreateTexture2D(int width, int height, TextureFormat format,
             ReadOnlySpan<byte> data, TextureFilter filter, TextureAddressMode addressMode) =>
-            GLTexture2DBackend.Create(width, height, format, data, filter, addressMode);
+            GLTexture2DBackend.Create(this, width, height, format, data, filter, addressMode);
 
         IShaderProgramBackend IGraphicsDeviceBackend.CreateShaderProgram(ShaderCode vertex, ShaderCode fragment)
         {
             if (vertex.Format != ShaderCodeFormat.Glsl || fragment.Format != ShaderCodeFormat.Glsl ||
                 vertex.EntryPoint != "main" || fragment.EntryPoint != "main")
                 throw new NotSupportedException("OpenGL 3.3 requires GLSL with the main entry point.");
-            return GLShaderProgramBackend.Create(Encoding.UTF8.GetString(vertex.Data.Span), Encoding.UTF8.GetString(fragment.Data.Span));
+            return GLShaderProgramBackend.Create(this, Encoding.UTF8.GetString(vertex.Data.Span), Encoding.UTF8.GetString(fragment.Data.Span));
         }
 
         IGraphicsPipelineBackend IGraphicsDeviceBackend.CreatePipeline(VertexLayout layout, IShaderProgramBackend shader,
@@ -114,21 +140,30 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
         void IGraphicsDeviceBackend.Present(PresentMode mode)
         {
-            GLFW.SwapInterval(mode == PresentMode.VSync ? 1 : 0);
+            MakeCurrent();
+            int interval = mode == PresentMode.VSync ? 1 : 0;
+
+            if (_swapInterval != interval)
+            {
+                GLFW.SwapInterval(interval);
+                _swapInterval = interval;
+            }
+
             GLFW.SwapBuffers(_window.Handle);
         }
 
-        void IGraphicsDeviceBackend.ValidateAccess() => MakeCurrent();
+        void IGraphicsDeviceBackend.ValidateAccess() => ValidateAccess();
+        private void ValidateAccess()
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _ = _window.Handle; // Managed thread/lifetime checks only.
+        }
         bool IGraphicsDeviceBackend.SupportsShaderFormat(ShaderCodeFormat format) => format == ShaderCodeFormat.Glsl;
 
         void IRenderCommandBackend.BeginFrame(int width, int height)
         {
-            foreach (int slot in _textureSlots)
-            {
-                GL.ActiveTexture(TextureUnit.Texture0 + slot);
-                GL.BindTexture(TextureTarget.Texture2D, 0);
-            }
-            _textureSlots.Clear();
+            MakeCurrent();
+            foreach (int slot in _textures.Keys.ToArray()) BindTexture(slot, 0);
             GL.Viewport(0, 0, width, height);
         }
         void IRenderCommandBackend.EndFrame() { }
@@ -136,7 +171,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         void IRenderCommandBackend.Clear(float red, float green, float blue, float alpha)
         {
             GL.ClearColor(red, green, blue, alpha);
-            GL.DepthMask(true);
+            SetDepthWrite(true);
             GL.ClearDepth(1);
             GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         }
@@ -147,10 +182,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         {
             if ((uint)slot >= (uint)_maxTextureSlots)
                 throw new ArgumentOutOfRangeException(nameof(slot), "Texture slot exceeds the device limit.");
-            GL.ActiveTexture(TextureUnit.Texture0 + slot);
-            GL.BindTexture(TextureTarget.Texture2D, texture is null ? 0 : ((GLTexture2DBackend)texture).Handle);
-            if (texture is null) _textureSlots.Remove(slot);
-            else _textureSlots.Add(slot);
+            BindTexture(slot, texture is null ? 0 : ((GLTexture2DBackend)texture).Handle);
         }
 
         void IRenderCommandBackend.DrawIndexed(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices,
@@ -158,44 +190,66 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         {
             var pipeline = (Pipeline)pipelineBackend;
 
-            if (pipeline.BlendState == BlendState.AlphaBlend)
+            if (_blend != pipeline.BlendState)
             {
-                GL.Enable(EnableCap.Blend);
-                GL.BlendEquation(BlendEquationMode.FuncAdd);
-                GL.BlendFuncSeparate(BlendingFactorSrc.SrcAlpha, BlendingFactorDest.OneMinusSrcAlpha,
-                    BlendingFactorSrc.One, BlendingFactorDest.OneMinusSrcAlpha);
+                if (pipeline.BlendState == BlendState.AlphaBlend)
+                {
+                    GL.Enable(EnableCap.Blend);
+                    GL.BlendEquation(BlendEquationMode.FuncAdd);
+                    GL.BlendFuncSeparate(BlendingFactorSrc.SrcAlpha, BlendingFactorDest.OneMinusSrcAlpha,
+                        BlendingFactorSrc.One, BlendingFactorDest.OneMinusSrcAlpha);
+                }
+                else GL.Disable(EnableCap.Blend);
+                _blend = pipeline.BlendState;
             }
-            else GL.Disable(EnableCap.Blend);
 
-            if (pipeline.DepthState == DepthState.Disabled) GL.Disable(EnableCap.DepthTest);
-            else GL.Enable(EnableCap.DepthTest);
-
-            GL.DepthFunc(DepthFunction.Less);
-            GL.DepthMask(pipeline.DepthState == DepthState.ReadWrite);
-            bool shortIndices = indexFormat == IndexFormat.UInt16;
-            GL.BindVertexArray(_vertexArray);
-
-            foreach (int location in _enabledAttributes) GL.DisableVertexAttribArray(location);
-            _enabledAttributes.Clear();
-            
-            GL.BindBuffer(BufferTarget.ArrayBuffer, ((GLBufferBackend)vertices).Handle);
-            GL.BindBuffer(BufferTarget.ElementArrayBuffer, ((GLBufferBackend)indices).Handle);
-
-            foreach (var attribute in pipeline.VertexLayout.Attributes)
+            if (_depth != pipeline.DepthState)
             {
-                var format = attribute.Format;
-                var type = GetAttributeType(format);
+                if (pipeline.DepthState == DepthState.Disabled) GL.Disable(EnableCap.DepthTest);
+                else GL.Enable(EnableCap.DepthTest);
+                GL.DepthFunc(DepthFunction.Less);
+                _depth = pipeline.DepthState;
+            }
 
-                if (format.IsInteger())
-                    GL.VertexAttribIPointer(attribute.Location, format.GetComponentCount(), (VertexAttribIntegerType)type,
+            SetDepthWrite(pipeline.DepthState == DepthState.ReadWrite);
+            bool shortIndices = indexFormat == IndexFormat.UInt16;
+            if (!_vertexArrayBound)
+            {
+                GL.BindVertexArray(_vertexArray);
+                _vertexArrayBound = true;
+            }
+            if (_indices != indices)
+            {
+                GL.BindBuffer(BufferTarget.ElementArrayBuffer, ((GLBufferBackend)indices).Handle);
+                _indices = (GLBufferBackend)indices;
+            }
+
+            if (_layout != pipeline.VertexLayout || _vertices != vertices)
+            {
+                foreach (int location in _enabledAttributes) GL.DisableVertexAttribArray(location);
+                _enabledAttributes.Clear();
+
+                // VertexAttribPointer captures ArrayBuffer; ElementArrayBuffer belongs to this VAO.
+                if (_vertices != vertices) GL.BindBuffer(BufferTarget.ArrayBuffer, ((GLBufferBackend)vertices).Handle);
+
+                foreach (var attribute in pipeline.VertexLayout.Attributes)
+                {
+                    var format = attribute.Format;
+                    var type = GetAttributeType(format);
+
+                    if (format.IsInteger())
+                        GL.VertexAttribIPointer(attribute.Location, format.GetComponentCount(), (VertexAttribIntegerType)type,
+                            pipeline.VertexLayout.StrideInBytes, attribute.OffsetInBytes);
+                    else GL.VertexAttribPointer(attribute.Location, format.GetComponentCount(), type, format.IsNormalized(),
                         pipeline.VertexLayout.StrideInBytes, attribute.OffsetInBytes);
-                else GL.VertexAttribPointer(attribute.Location, format.GetComponentCount(), type, format.IsNormalized(),
-                    pipeline.VertexLayout.StrideInBytes, attribute.OffsetInBytes);
 
-                GL.EnableVertexAttribArray(attribute.Location);
-                GL.VertexAttribDivisor(attribute.Location, 0);
-                
-                _enabledAttributes.Add(attribute.Location);
+                    GL.EnableVertexAttribArray(attribute.Location);
+                    GL.VertexAttribDivisor(attribute.Location, 0);
+
+                    _enabledAttributes.Add(attribute.Location);
+                }
+                _layout = pipeline.VertexLayout;
+                _vertices = (GLBufferBackend)vertices;
             }
 
             pipeline.Shader.Use();
@@ -203,9 +257,64 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             GL.DrawElements(PrimitiveType.Triangles, indexCount,
                 shortIndices ? DrawElementsType.UnsignedShort : DrawElementsType.UnsignedInt,
                 (nint)checked((long)indexOffset * (shortIndices ? 2 : 4)));
+        }
 
-            GL.BindVertexArray(0);
-            GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        private void SetDepthWrite(bool enabled)
+        {
+            if (_depthWrite == enabled) return;
+            GL.DepthMask(enabled);
+            _depthWrite = enabled;
+        }
+
+        private void BindTexture(int slot, int handle)
+        {
+            if (_textures.GetValueOrDefault(slot) == handle) return;
+            if (_activeTexture != slot)
+            {
+                GL.ActiveTexture(TextureUnit.Texture0 + slot);
+                _activeTexture = slot;
+            }
+            GL.BindTexture(TextureTarget.Texture2D, handle);
+            if (handle == 0) _textures.Remove(slot);
+            else _textures[slot] = handle;
+        }
+
+        internal void UseProgram(int handle)
+        {
+            if (_program == handle) return;
+            GL.UseProgram(handle);
+            _program = handle;
+        }
+
+        internal void BindCopyWriteBuffer(int handle)
+        {
+            if (_copyWriteBuffer == handle) return;
+            GL.BindBuffer(BufferTarget.CopyWriteBuffer, handle);
+            _copyWriteBuffer = handle;
+        }
+
+        internal void DeleteBuffer(GLBufferBackend buffer)
+        {
+            MakeCurrent();
+            if (_vertices == buffer) { _vertices = null; _layout = null; }
+            if (_indices == buffer) _indices = null;
+            if (_copyWriteBuffer == buffer.Handle) _copyWriteBuffer = 0;
+            GL.DeleteBuffer(buffer.Handle);
+        }
+
+        internal void DeleteTexture(int handle)
+        {
+            MakeCurrent();
+            foreach (int slot in _textures.Where(pair => pair.Value == handle).Select(pair => pair.Key).ToArray())
+                BindTexture(slot, 0);
+            GL.DeleteTexture(handle);
+        }
+
+        internal void DeleteProgram(int handle)
+        {
+            MakeCurrent();
+            if (_program == handle) UseProgram(0);
+            GL.DeleteProgram(handle);
         }
 
         private static VertexAttribPointerType GetAttributeType(VertexFormat format) => format switch
@@ -235,12 +344,19 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             _ => throw new NotSupportedException($"Unsupported vertex format: {format}.")
         };
 
-        private void MakeCurrent() => GLFW.MakeContextCurrent(_window.Handle);
+        internal void MakeCurrent()
+        {
+            ValidateAccess();
+            GLFW.MakeContextCurrent(_window.Handle);
+        }
 
         void IDisposable.Dispose()
         {
+            if (_disposed) return;
+            MakeCurrent();
             GL.Finish();
             GL.DeleteVertexArray(_vertexArray);
+            _disposed = true;
         }
     }
 }

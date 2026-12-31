@@ -7,7 +7,8 @@ namespace MBG.Graphics.Commands
 {
     public interface IRenderCommandBackend
     {
-        /// <summary>Begins a frame with all texture slots unbound.</summary>
+        /// <summary>Activates native execution and begins a frame with all texture slots unbound.
+        /// Commands through EndFrame execute synchronously without intervening application callbacks.</summary>
         void BeginFrame(int width, int height);
         void EndFrame();
 

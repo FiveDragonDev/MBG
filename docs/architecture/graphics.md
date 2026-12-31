@@ -27,7 +27,12 @@ Implementations in external assemblies need no `InternalsVisibleTo` access.
 The frontend validates ownership, disposal, draw ranges and frame sequencing.
 The backend validates native capabilities and implements synchronization. Commands
 may execute immediately or be recorded for submission. `ValidateAccess` checks the
-owning thread/device state; any native context activation is an implementation detail.
+owning thread/device state and must not activate a native context or change native
+state. Recording and resource validation therefore require no native calls.
+Backends activate their context at actual execution boundaries: resource creation,
+updates, shader configuration, deletion, submission (`BeginFrame`), presentation
+and device shutdown. A submitted pass executes synchronously through `EndFrame`,
+without application callbacks or context switches between its commands.
 
 ## Frame and lifetime
 
@@ -67,7 +72,7 @@ formats are extension contracts, not implementations or automatic translators.
 Platform creates GLFW windows with `GLFW_NO_API` by default, suitable for adapters
 that create their own native surfaces. Its optional native-window configuration
 callback allows an adapter to request the client API it needs before window creation.
-`GLFWWindow.NativeHandle` is borrowed and validates thread/lifetime access. An adapter
+`GLFWWindow.Handle` is borrowed and validates thread/lifetime access. An adapter
 can use GLFW native APIs to obtain OS-specific handles; general rendering code does
 not consume this handle. OpenGL hints, function resolution, context activation and
 buffer swapping live exclusively in `MBG.Graphics.Backend.OpenGL`.
@@ -152,11 +157,61 @@ current bindings. `Finish()` copies commands and references into a command buffe
 and prevents further recording. Buffer contents remain live until submission.
 Target dimensions are captured at `BeginRenderPass`, so resize before recording.
 
-The OpenGL device owns one vertex array object. Each draw binds its buffers,
-disables previously enabled attributes, configures the current layout, applies
-blend/depth state, binds the shader program and calls `DrawElements`. Access
-validation makes the window's context current. `PresentMode.VSync` sets swap
-interval 1; immediate presentation sets it to 0 before swapping buffers.
+### OpenGL context and state ownership
+
+Each OpenGL backend exclusively manages the GL state of its window context; use
+one device per context. Switching to another device/context does not invalidate
+either device's cache. The borrowed platform window handle is not a graphics raw
+GL interop contract. No such interop API currently exists: externally mutating the
+backend's context state is unsupported. A future interop entry point must explicitly
+invalidate cached state before rendering resumes.
+
+The device owns one VAO and caches only its current vertex layout and buffer
+objects. Layout identity includes immutable stride and attribute offsets/formats;
+the current API has no separate vertex-buffer base offset. Changing the layout or
+vertex buffer rebuilds attribute pointers. Changing the index buffer updates the
+VAO's element binding independently. `VertexAttribPointer` captures the array
+buffer binding as required by GL 3.3. Identical consecutive draws reuse the VAO,
+program, blend/depth state and bindings, without unbinding VAO/ArrayBuffer afterward.
+There is no growing VAO cache and no DSA requirement.
+
+Depth write masking is cached separately: `Clear` enables writes and a subsequent
+draw restores its pipeline's write policy even when the pipeline is unchanged.
+Buffer uploads use a cached CopyWriteBuffer binding, leaving vertex input untouched.
+Texture uploads temporarily bind their texture and restore the previous binding
+and unpack alignment in `finally`; these temporary changes do not alter the draw
+binding cache. Shader configuration uses the same program cache as draws and may
+leave that program current. Deletion invalidates buffer identities, removes texture
+bindings, or unbinds the current program before deletion, so reused native handles
+cannot produce stale cache hits. Passes still start with empty texture bindings.
+
+Attribute, texture-unit and texture-size limits are queried once per device.
+Swap interval is set on first presentation and only when its requested value
+changes thereafter, independently for each context: VSync uses 1, Immediate 0.
+
+## Verification
+
+`dotnet test tests/MBG.Graphics.Tests/MBG.Graphics.Tests.csproj` runs frontend
+contract tests with a fake backend and no window/native dependencies. They cover
+ownership, ordered deferred execution, captured bindings, pass validation,
+disposed resources, and single-use submissions including execution failures.
+
+`dotnet run --project tests/MBG.Graphics.OpenGL.Smoke/MBG.Graphics.OpenGL.Smoke.csproj`
+is a separate opt-in native executable requiring a desktop with OpenGL 3.3. It
+uses hidden windows and two contexts to check context activation, recording,
+uploads, repeated draws, Clear/depth mask, pixel output, presentation and disposal.
+It is built by the solution but is not executed by `dotnet test`.
+`dotnet run --project examples/MBG.Demo/MBG.Demo.csproj -- --smoke` runs the normal
+demo workflow for three frames and exits, for a bounded desktop smoke check.
+
+## Next lifetime stage (not implemented)
+
+Ownership remains unchanged. A future lifetime redesign needs explicit internal
+recorded/submitted resource retention, submission completion tracking (fences or
+serials), deferred destruction, and a defined shutdown/drain policy. Resource
+identity/generation must remain distinct from reusable native handles. Decisions
+about disposing resources after recording, failed submissions and pipeline-owned
+shaders must be made together; no public AddRef/Release is introduced here.
 
 Source: [frontend](../../src/MBG.Graphics),
 [OpenGL implementation](../../src/MBG.Graphics.Backend.OpenGL),
