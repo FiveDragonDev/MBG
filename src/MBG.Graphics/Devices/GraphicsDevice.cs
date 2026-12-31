@@ -5,19 +5,18 @@ using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Textures;
-using Cleanup = MBG.Graphics.Resources.ResourceLifetime.Cleanup;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Cleanup = MBG.Graphics.Resources.ResourceLifetime.Cleanup;
 
 namespace MBG.Graphics.Devices
 {
     public sealed class GraphicsDevice : IDisposable
     {
-        public GraphicsDeviceInformation? Information => _backend.Information;
-
+        public GraphicsDeviceInformation? Information => Backend.Information;
         public bool IsDisposed { get; private set; }
 
-        internal readonly IGraphicsDeviceBackend _backend;
+        internal readonly IGraphicsDeviceBackend Backend;
 
         private readonly HashSet<ResourceLifetime> _resources = [];
         private readonly HashSet<IDisposable> _work = [];
@@ -27,32 +26,20 @@ namespace MBG.Graphics.Devices
         {
             ArgumentNullException.ThrowIfNull(backend);
 
-            _backend = backend;
+            Backend = backend;
         }
 
-        public Buffer<T> CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> initialData,
-            BufferUpdateHint updateHint = BufferUpdateHint.Static) where T : unmanaged
+        public Buffer<T> CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> initialData, BufferUpdateHint updateHint = BufferUpdateHint.Static) where T : unmanaged
         {
             int byteSize = ValidateBuffer<T>(usage, initialData.Length, updateHint);
-            return new(this, _backend.CreateBuffer(usage, byteSize, MemoryMarshal.AsBytes(initialData), updateHint));
+            return new(this, Backend.CreateBuffer(usage, byteSize, MemoryMarshal.AsBytes(initialData), updateHint));
         }
 
         /// <summary>Allocates fixed capacity with undefined contents. Zero capacity is allowed.</summary>
-        public Buffer<T> CreateBuffer<T>(BufferUsage usage, int elementCount,
-            BufferUpdateHint updateHint = BufferUpdateHint.Static) where T : unmanaged
+        public Buffer<T> CreateBuffer<T>(BufferUsage usage, int elementCount, BufferUpdateHint updateHint = BufferUpdateHint.Static) where T : unmanaged
         {
             int byteSize = ValidateBuffer<T>(usage, elementCount, updateHint);
-            return new(this, _backend.CreateBuffer(usage, byteSize, default, updateHint));
-        }
-
-        private int ValidateBuffer<T>(BufferUsage usage, int elementCount, BufferUpdateHint updateHint) where T : unmanaged
-        {
-            EnsureAvailable();
-            ArgumentOutOfRangeException.ThrowIfNegative(elementCount);
-            if (!Enum.IsDefined(usage)) throw new ArgumentOutOfRangeException(nameof(usage));
-            if (!Enum.IsDefined(updateHint)) throw new ArgumentOutOfRangeException(nameof(updateHint));
-
-            return checked(elementCount * Unsafe.SizeOf<T>());
+            return new(this, Backend.CreateBuffer(usage, byteSize, default, updateHint));
         }
 
         public Sampler CreateSampler(SamplerDescription? description = null)
@@ -61,7 +48,7 @@ namespace MBG.Graphics.Devices
             description ??= new();
             description.Validate();
             RequireFeature(GraphicsFeatures.Samplers);
-            return new(this, _backend.CreateSampler(description), description);
+            return new(this, Backend.CreateSampler(description), description);
         }
 
         /// <summary>Creates a single-level texture from tightly packed rows. Empty data allocates uninitialized storage.</summary>
@@ -87,13 +74,13 @@ namespace MBG.Graphics.Devices
                 throw new ArgumentOutOfRangeException(nameof(description));
 
             RequireFeature(GraphicsFeatures.Textures2D);
-            return new(this, _backend.CreateTexture2D(description, data), description.Usage);
+            return new(this, Backend.CreateTexture2D(description, data), description.Usage);
         }
 
         public bool SupportsShaderFormat(ShaderCodeFormat format)
         {
             EnsureAvailable();
-            return _backend.SupportsShaderFormat(format);
+            return Backend.SupportsShaderFormat(format);
         }
 
         public ShaderProgram CreateShaderProgram(ShaderCode vertex, ShaderCode fragment)
@@ -105,16 +92,10 @@ namespace MBG.Graphics.Devices
             if (!SupportsShaderFormat(vertex.Format) || !SupportsShaderFormat(fragment.Format))
                 throw new NotSupportedException("The backend does not support the supplied shader format.");
 
-            return new(this, _backend.CreateShaderProgram(vertex, fragment));
+            return new(this, Backend.CreateShaderProgram(vertex, fragment));
         }
 
         public GraphicsPipelineBuilder CreateGraphicsPipeline()
-        {
-            EnsureAvailable();
-            return new(this);
-        }
-
-        public CommandEncoder CreateCommandEncoder()
         {
             EnsureAvailable();
             return new(this);
@@ -136,7 +117,7 @@ namespace MBG.Graphics.Devices
             try
             {
                 shader.EnsureAvailable();
-                backend = _backend.CreatePipeline(description, shader._backend);
+                backend = Backend.CreatePipeline(description, shader.Backend);
                 pipeline = new(this, description, shader, backend);
             }
             catch (Exception creationError)
@@ -156,6 +137,12 @@ namespace MBG.Graphics.Devices
             return pipeline;
         }
 
+        public CommandEncoder CreateCommandEncoder()
+        {
+            EnsureAvailable();
+            return new(this);
+        }
+
         public void Submit(CommandBuffer commands)
         {
             EnsureAvailable();
@@ -163,7 +150,22 @@ namespace MBG.Graphics.Devices
 
             if (commands.Device != this) throw new ArgumentException("Command buffer belongs to another device.", nameof(commands));
 
-            commands.Execute(_backend.Commands);
+            commands.Execute(Backend.Commands);
+        }
+
+        public void Dispose()
+        {
+            if (IsDisposed) return;
+
+            EnsureAvailable();
+
+            IsDisposed = true;
+            Cleanup.Run([
+                .. _work.ToArray().Select<IDisposable, Action>(work => work.Dispose),
+                Backend.WaitIdle,
+                () => Cleanup.Run(_resources.ToArray().Select<ResourceLifetime, Action>(resource => resource.ReleaseOwner)),
+                Backend.Dispose,
+            ]);
         }
 
         internal void Register(ResourceLifetime resource) => _resources.Add(resource);
@@ -176,7 +178,7 @@ namespace MBG.Graphics.Devices
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);
 
-            _backend.ValidateAccess();
+            Backend.ValidateAccess();
         }
 
         internal void RequireFeature(GraphicsFeatures feature)
@@ -185,19 +187,14 @@ namespace MBG.Graphics.Devices
                 throw new NotSupportedException($"The device does not support {feature}.");
         }
 
-        public void Dispose()
+        private int ValidateBuffer<T>(BufferUsage usage, int elementCount, BufferUpdateHint updateHint) where T : unmanaged
         {
-            if (IsDisposed) return;
-
             EnsureAvailable();
+            ArgumentOutOfRangeException.ThrowIfNegative(elementCount);
+            if (!Enum.IsDefined(usage)) throw new ArgumentOutOfRangeException(nameof(usage));
+            if (!Enum.IsDefined(updateHint)) throw new ArgumentOutOfRangeException(nameof(updateHint));
 
-            IsDisposed = true;
-            Cleanup.Run([
-                .. _work.ToArray().Select<IDisposable, Action>(work => work.Dispose),
-                _backend.WaitIdle,
-                () => Cleanup.Run(_resources.ToArray().Select<ResourceLifetime, Action>(resource => resource.ReleaseOwner)),
-                _backend.Dispose,
-            ]);
+            return checked(elementCount * Unsafe.SizeOf<T>());
         }
     }
 }

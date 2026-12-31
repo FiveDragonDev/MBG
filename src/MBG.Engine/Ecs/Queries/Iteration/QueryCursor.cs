@@ -1,11 +1,11 @@
-using MBG.Engine.Ecs.Storage;
 using MBG.Engine.Ecs.Execution;
+using MBG.Engine.Ecs.Storage;
 
 namespace MBG.Engine.Ecs.Queries.Iteration
 {
     internal struct QueryCursor
     {
-        internal Chunk Current
+        internal readonly Chunk Current
         {
             get
             {

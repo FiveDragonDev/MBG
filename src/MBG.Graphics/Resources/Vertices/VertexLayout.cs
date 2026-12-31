@@ -32,10 +32,8 @@ namespace MBG.Graphics.Resources.Vertices
             InstanceDivisor = instanceDivisor;
         }
 
-        public static VertexLayout For<TVertex>(params VertexAttribute[] attributes)
-            where TVertex : unmanaged => new(Unsafe.SizeOf<TVertex>(), attributes, 0);
+        public static VertexLayout For<TVertex>(params VertexAttribute[] attributes) where TVertex : unmanaged => new(Unsafe.SizeOf<TVertex>(), attributes, 0);
 
-        public static VertexLayout For<TVertex>(int instanceDivisor, params VertexAttribute[] attributes)
-            where TVertex : unmanaged => new(Unsafe.SizeOf<TVertex>(), attributes, instanceDivisor);
+        public static VertexLayout For<TVertex>(int instanceDivisor, params VertexAttribute[] attributes) where TVertex : unmanaged => new(Unsafe.SizeOf<TVertex>(), attributes, instanceDivisor);
     }
 }

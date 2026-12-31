@@ -1,4 +1,5 @@
-﻿using MBG.Core.Mathematics.Vectors;
+﻿using MBG.Core.Mathematics.Batch;
+using MBG.Core.Mathematics.Vectors;
 using MBG.Engine.Ecs.Queries;
 using MBG.Engine.Scheduling.Systems;
 using MBG.Game.Base.Components;
@@ -23,7 +24,7 @@ namespace MBG.Game.Base.Systems
             {
                 var pos = MemoryMarshal.Cast<Position, Vec2Fix32>(chunk.Write<Position>());
                 var vel = MemoryMarshal.Cast<Velocity, Vec2Fix32>(chunk.Read<Velocity>());
-                
+
                 Vec2Fix32Batch.AddScaled(pos, vel, dt, pos); // pos += vel * dt
             }
         }

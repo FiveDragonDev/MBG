@@ -18,22 +18,13 @@ namespace MBG.Graphics.Pipelines
         public RasterizerState RasterizerState { get; }
         public PrimitiveTopology Topology { get; }
 
-        public GraphicsPipelineDescription(VertexLayout vertices, ShaderCode vertex, ShaderCode fragment,
-            PipelineLayout? bindings = null, BlendState? blend = null, DepthState? depth = null,
-            RasterizerState? rasterizer = null, PrimitiveTopology topology = PrimitiveTopology.Triangles)
-            : this(vertices, null, vertex, fragment, bindings ?? PipelineLayout.Empty, blend ?? BlendState.Opaque,
-                depth ?? DepthState.Disabled, rasterizer ?? RasterizerState.CullNone, topology)
-        { }
+        public GraphicsPipelineDescription(VertexLayout vertices, ShaderCode vertex, ShaderCode fragment, PipelineLayout? bindings = null, BlendState? blend = null, DepthState? depth = null, RasterizerState? rasterizer = null, PrimitiveTopology topology = PrimitiveTopology.Triangles) :
+            this(vertices, null, vertex, fragment, bindings ?? PipelineLayout.Empty, blend ?? BlendState.Opaque, depth ?? DepthState.Disabled, rasterizer ?? RasterizerState.CullNone, topology) { }
 
-        public GraphicsPipelineDescription(VertexLayout vertices, ShaderProgram shader,
-            PipelineLayout? bindings = null, BlendState? blend = null, DepthState? depth = null,
-            RasterizerState? rasterizer = null, PrimitiveTopology topology = PrimitiveTopology.Triangles)
-            : this(vertices, shader, null, null, bindings ?? PipelineLayout.Empty, blend ?? BlendState.Opaque,
-                depth ?? DepthState.Disabled, rasterizer ?? RasterizerState.CullNone, topology)
-        { }
+        public GraphicsPipelineDescription(VertexLayout vertices, ShaderProgram shader, PipelineLayout? bindings = null, BlendState? blend = null, DepthState? depth = null, RasterizerState? rasterizer = null, PrimitiveTopology topology = PrimitiveTopology.Triangles) :
+            this(vertices, shader, null, null, bindings ?? PipelineLayout.Empty, blend ?? BlendState.Opaque, depth ?? DepthState.Disabled, rasterizer ?? RasterizerState.CullNone, topology) { }
 
-        internal GraphicsPipelineDescription(VertexLayout vertices, ShaderProgram? shader, ShaderCode? vertex, ShaderCode? fragment,
-            PipelineLayout bindings, BlendState blend, DepthState depth, RasterizerState rasterizer, PrimitiveTopology topology)
+        internal GraphicsPipelineDescription(VertexLayout vertices, ShaderProgram? shader, ShaderCode? vertex, ShaderCode? fragment, PipelineLayout bindings, BlendState blend, DepthState depth, RasterizerState rasterizer, PrimitiveTopology topology)
         {
             ArgumentNullException.ThrowIfNull(vertices);
             if (shader is null && (vertex is null || fragment is null)) throw new InvalidOperationException("Both shader stages are required.");
@@ -51,7 +42,7 @@ namespace MBG.Graphics.Pipelines
             blend.Validate();
             depth.Validate();
             rasterizer.Validate();
-            
+
             if (!Enum.IsDefined(topology)) throw new ArgumentOutOfRangeException(nameof(topology));
         }
 

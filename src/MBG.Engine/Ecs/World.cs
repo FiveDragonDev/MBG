@@ -1,9 +1,9 @@
+using MBG.Engine.Ecs.Access;
 using MBG.Engine.Ecs.Archetypes;
 using MBG.Engine.Ecs.Components;
-using MBG.Engine.Ecs.Queries;
-using MBG.Engine.Ecs.Execution;
-using MBG.Engine.Ecs.Access;
 using MBG.Engine.Ecs.Entities;
+using MBG.Engine.Ecs.Execution;
+using MBG.Engine.Ecs.Queries;
 
 namespace MBG.Engine.Ecs
 {
@@ -106,7 +106,7 @@ namespace MBG.Engine.Ecs
 
             query = new(_components, _archetypes, Execution, description);
             _queries.Add(description, query);
-            
+
             return query;
         }
 

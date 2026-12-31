@@ -7,6 +7,16 @@ namespace MBG.Graphics.OpenGL.Tests
 {
     public class PipelineTests
     {
+        private sealed class Sink : IGLRenderStateSink
+        {
+            public List<object> Calls { get; } = [];
+            public void Blend(BlendState state) => Calls.Add(state);
+            public void Depth(DepthState state) => Calls.Add(state);
+            public void Rasterizer(RasterizerState state) => Calls.Add(state);
+            public void DepthWrite(bool enabled) => Calls.Add(enabled);
+            public void ColorWrite(ColorWriteMask mask) => Calls.Add(mask);
+        }
+
         [Fact]
         public void SharedProgramMappingsRestoreAAfterCompatibleAndDifferentLayouts()
         {
@@ -37,16 +47,6 @@ namespace MBG.Graphics.OpenGL.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => new GLBindingLayout(new(new TextureBinding("image", 8)), inputs, 8));
             Assert.Throws<NotSupportedException>(() => new GLBindingLayout(new(new TextureBinding("image", 0)), [new("image", 5, false)], 8));
             Assert.Throws<ArgumentException>(() => new GLBindingLayout(new(new TextureBinding("image", 0)), [new("image", -1, true)], 8));
-        }
-
-        private sealed class Sink : IGLRenderStateSink
-        {
-            public List<object> Calls { get; } = [];
-            public void Blend(BlendState state) => Calls.Add(state);
-            public void Depth(DepthState state) => Calls.Add(state);
-            public void Rasterizer(RasterizerState state) => Calls.Add(state);
-            public void DepthWrite(bool enabled) => Calls.Add(enabled);
-            public void ColorWrite(ColorWriteMask mask) => Calls.Add(mask);
         }
 
         [Fact]

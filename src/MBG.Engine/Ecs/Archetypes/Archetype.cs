@@ -22,8 +22,7 @@ namespace MBG.Engine.Ecs.Archetypes
 
         private readonly int[] _componentIds;
 
-        internal Archetype(ArchetypeRegistry registry, ComponentRegistry components, int archetypeId,
-            ReadOnlySpan<int> componentIds, Archetype? nextWithSameHash)
+        internal Archetype(ArchetypeRegistry registry, ComponentRegistry components, int archetypeId, ReadOnlySpan<int> componentIds, Archetype? nextWithSameHash)
         {
             Registry = registry;
             ArchetypeId = archetypeId;
@@ -42,15 +41,15 @@ namespace MBG.Engine.Ecs.Archetypes
             if (_available.Count != 0) return _chunks[_available[0]];
 
             Chunk created = new(this, capacity);
-            
+
             _chunks.EnsureCapacity(checked(_chunks.Count + 1));
             _available.EnsureCapacity(_chunks.Count + 1);
 
             created.StorageIndex = _chunks.Count;
-            
+
             _chunks.Add(created);
             MarkAvailable(created);
-            
+
             return created;
         }
 
@@ -60,7 +59,7 @@ namespace MBG.Engine.Ecs.Archetypes
 
             int position = _available.Count;
             _available.Add(chunk.StorageIndex);
-            
+
             while (position > 0)
             {
                 int parent = (position - 1) >> 1;
@@ -81,7 +80,7 @@ namespace MBG.Engine.Ecs.Archetypes
             int last = _available[^1];
             _available.RemoveAt(_available.Count - 1);
             chunk.AvailableIndex = -1;
-            
+
             if (position == _available.Count) return;
 
             if (position > 0 && last < _available[(position - 1) >> 1])
@@ -90,7 +89,7 @@ namespace MBG.Engine.Ecs.Archetypes
                 {
                     int parent = (position - 1) >> 1;
                     if (_available[parent] < last) break;
-            
+
                     SetAvailable(position, _available[parent]);
                     position = parent;
                 }

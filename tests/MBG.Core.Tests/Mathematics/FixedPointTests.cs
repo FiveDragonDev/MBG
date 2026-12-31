@@ -1,7 +1,7 @@
-using System.Numerics;
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Core.Mathematics.Normalized;
 using MBG.Core.Mathematics.Vectors;
+using System.Numerics;
 using Xunit;
 
 namespace MBG.Core.Tests.Mathematics

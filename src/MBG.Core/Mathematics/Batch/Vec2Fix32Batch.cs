@@ -1,11 +1,12 @@
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Core.Mathematics.Normalized;
+using MBG.Core.Mathematics.Vectors;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 
-namespace MBG.Core.Mathematics.Vectors
+namespace MBG.Core.Mathematics.Batch
 {
     public static class Vec2Fix32Batch
     {
@@ -40,8 +41,7 @@ namespace MBG.Core.Mathematics.Vectors
         /// destination = left + right * scale (component-wise).
         /// Поддерживает in-place destination == left (типичный случай) и destination == right.
         /// </summary>
-        public static void AddScaled(ReadOnlySpan<Vec2Fix32> left, ReadOnlySpan<Vec2Fix32> right,
-            Fixed32 scale, Span<Vec2Fix32> destination)
+        public static void AddScaled(ReadOnlySpan<Vec2Fix32> left, ReadOnlySpan<Vec2Fix32> right, Fixed32 scale, Span<Vec2Fix32> destination)
         {
             BatchHelpers.Validate(left, right, destination);
 
@@ -51,8 +51,7 @@ namespace MBG.Core.Mathematics.Vectors
             Fixed32BatchKernel.AddScaled(l, r, scale.Raw, d);
         }
 
-        public static void Lerp(ReadOnlySpan<Vec2Fix32> from, ReadOnlySpan<Vec2Fix32> to,
-            Norm16 amount, Span<Vec2Fix32> destination)
+        public static void Lerp(ReadOnlySpan<Vec2Fix32> from, ReadOnlySpan<Vec2Fix32> to, Norm16 amount, Span<Vec2Fix32> destination)
         {
             BatchHelpers.Validate(from, to, destination);
             for (int i = 0; i < from.Length; i++) destination[i] = Vec2Fix32.Lerp(from[i], to[i], amount);
@@ -86,8 +85,7 @@ namespace MBG.Core.Mathematics.Vectors
             for (int i = 0; i < left.Length; i++) destination[i] = Vec2Fix32.Distance(left[i], right[i]);
         }
 
-        private static void AddSubtract(ReadOnlySpan<Vec2Fix32> left, Vec2Fix32 right,
-            Span<Vec2Fix32> destination, bool subtract)
+        private static void AddSubtract(ReadOnlySpan<Vec2Fix32> left, Vec2Fix32 right, Span<Vec2Fix32> destination, bool subtract)
         {
             BatchHelpers.Validate(left, destination);
 
@@ -123,8 +121,7 @@ namespace MBG.Core.Mathematics.Vectors
             }
         }
 
-        private static void AddSubtract(ReadOnlySpan<Vec2Fix32> left, ReadOnlySpan<Vec2Fix32> right,
-            Span<Vec2Fix32> destination, bool subtract)
+        private static void AddSubtract(ReadOnlySpan<Vec2Fix32> left, ReadOnlySpan<Vec2Fix32> right, Span<Vec2Fix32> destination, bool subtract)
         {
             BatchHelpers.Validate(left, right, destination);
             var a = MemoryMarshal.Cast<Vec2Fix32, Fixed32>(left);

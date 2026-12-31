@@ -7,13 +7,13 @@ namespace MBG.Core.Benchmarks
     [InProcess]
     public class SquareRootBenchmarks
     {
-        private readonly Fixed64[] values = [.. Enumerable.Range(0, 256).Select(static i => Fixed64.FromRaw(i == 0 ? 1 : long.MaxValue / 256 * i))];
+        private readonly Fixed64[] _values = [.. Enumerable.Range(0, 256).Select(static i => Fixed64.FromRaw(i == 0 ? 1 : long.MaxValue / 256 * i))];
 
         [Benchmark(Baseline = true)]
         public long IntegerNewton()
         {
             long sum = 0;
-            foreach (var value in values)
+            foreach (var value in _values)
             {
                 UInt128 n = (UInt128)(ulong)value.Raw << 32;
                 int bits = 128 - (int)UInt128.LeadingZeroCount(n);
@@ -34,7 +34,7 @@ namespace MBG.Core.Benchmarks
         public long CorrectedHardwareEstimate()
         {
             long sum = 0;
-            foreach (var value in values) sum = unchecked(sum + FixedMath.Sqrt(value).Raw);
+            foreach (var value in _values) sum = unchecked(sum + FixedMath.Sqrt(value).Raw);
             return sum;
         }
     }

@@ -26,9 +26,9 @@ namespace MBG.Graphics.Resources
         public void Dispose()
         {
             if (IsDisposed) return;
-            
+
             Device.EnsureAvailable();
-            
+
             Lifetime.ReleaseOwner();
 
             GC.SuppressFinalize(this);

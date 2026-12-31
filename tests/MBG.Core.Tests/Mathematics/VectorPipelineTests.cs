@@ -1,5 +1,6 @@
 using MBG.Core.Geometry;
 using MBG.Core.Mathematics.Angles;
+using MBG.Core.Mathematics.Batch;
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Core.Mathematics.Normalized;
 using MBG.Core.Mathematics.Vectors;

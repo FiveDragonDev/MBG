@@ -1,8 +1,8 @@
-﻿using MBG.Engine.Scheduling;
+﻿using MBG.Engine.Ecs;
+using MBG.Engine.Scheduling;
+using MBG.Engine.Scheduling.Systems;
 using MBG.Engine.Timing.Sources;
 using MBG.Engine.Timing.Ticks;
-using MBG.Engine.Ecs;
-using MBG.Engine.Scheduling.Systems;
 
 namespace MBG.Engine.Runtime
 {
@@ -10,23 +10,21 @@ namespace MBG.Engine.Runtime
     /// Dispose never clears the world or disposes injected services. Single-threaded.</summary>
     public sealed class SimulationHost : IDisposable
     {
-        public static SimulationHostBuilder CreateBuilder() => new();
-
-        public World World { get; }
+        private enum State { Created, Initializing, Ready, Failed, Disposed }
 
         public IClock Clock => _clock;
         public TickRate Rate => _clock.Rate;
 
-        private readonly SimulationPolicy _policy;
+        public World World { get; }
 
+        private readonly SimulationPolicy _policy;
         private readonly SimulationClock _clock;
         private readonly IScheduler _scheduler;
-
         private readonly IReadOnlyList<IGameSystem> _systems;
-        private enum State { Created, Initializing, Ready, Failed, Disposed }
+
         private State _state;
-        private bool _busy;
-        private bool _released;
+        private bool _isBusy;
+        private bool _systemsReleased;
 
         public SimulationHost(SimulationPolicy policy, TickRate rate, ITimeSource source, IScheduler scheduler) :
             this(new World(), policy, rate, source, scheduler) { }
@@ -45,6 +43,8 @@ namespace MBG.Engine.Runtime
             _systems = scheduler.Attach(world);
         }
 
+        public static SimulationHostBuilder CreateBuilder() => new();
+
         /// <summary>Initializes distinct instances in first-registration order, once.
         /// Failure releases all instances; cleanup errors are aggregated after the original error.</summary>
         public void Initialize()
@@ -53,9 +53,55 @@ namespace MBG.Engine.Runtime
             EnsureUsable();
             if (_state == State.Ready) return;
             World.Execution.EnsureStructuralAccess();
-            _busy = true;
+            _isBusy = true;
             try { InitializeCore(); }
-            finally { _busy = false; }
+            finally { _isBusy = false; }
+        }
+
+        /// <summary>Advances the simulation within the frame budget, then runs frame systems.
+        /// Samples time once after initialization; the first delta starts at construction.
+        /// Tick/playback/frame failures retain the accepted sample and consumed steps.
+        /// The next update measures only new time; pending steps share its budget.</summary>
+        public void Update()
+        {
+            EnsureIdle();
+            EnsureUsable();
+            World.Execution.EnsureStructuralAccess();
+            _isBusy = true;
+
+            try
+            {
+                InitializeCore();
+                _clock.AdvanceClamped(_policy.MaxTicksPerFrame);
+
+                while (_clock.TryStep(out var ctx))
+                    _scheduler.RunTick(ctx);
+
+                var snapshot = _clock.GetSnapshot();
+                _scheduler.RunFrame(snapshot);
+            }
+            finally
+            {
+                _isBusy = false;
+            }
+        }
+
+        /// <summary>Releases owned instances once in reverse order, also before Initialize.
+        /// All disposal errors are reported after every system has been attempted.</summary>
+        public void Dispose()
+        {
+            EnsureIdle();
+            if (_state == State.Disposed) return;
+            World.Execution.EnsureStructuralAccess();
+            _isBusy = true;
+            try
+            {
+                _scheduler.CloseRegistration();
+                _state = State.Disposed;
+                var errors = ReleaseSystems(_systems.Count);
+                if (errors.Count != 0) throw new AggregateException("System disposal failed.", errors);
+            }
+            finally { _isBusy = false; }
         }
 
         private void InitializeCore()
@@ -89,29 +135,11 @@ namespace MBG.Engine.Runtime
             }
         }
 
-        /// <summary>Releases owned instances once in reverse order, also before Initialize.
-        /// All disposal errors are reported after every system has been attempted.</summary>
-        public void Dispose()
-        {
-            EnsureIdle();
-            if (_state == State.Disposed) return;
-            World.Execution.EnsureStructuralAccess();
-            _busy = true;
-            try
-            {
-                _scheduler.CloseRegistration();
-                _state = State.Disposed;
-                var errors = ReleaseSystems(_systems.Count);
-                if (errors.Count != 0) throw new AggregateException("System disposal failed.", errors);
-            }
-            finally { _busy = false; }
-        }
-
         private List<Exception> ReleaseSystems(int initialized)
         {
             List<Exception> errors = [];
-            if (_released) return errors;
-            _released = true;
+            if (_systemsReleased) return errors;
+            _systemsReleased = true;
             // Unwind successful initialization, then remaining constructor resources.
             for (int i = initialized - 1; i >= 0; i--) Release(_systems[i]);
             for (int i = _systems.Count - 1; i >= initialized; i--) Release(_systems[i]);
@@ -127,41 +155,13 @@ namespace MBG.Engine.Runtime
 
         private void EnsureIdle()
         {
-            if (_busy) throw new InvalidOperationException("SimulationHost lifecycle and update cannot be reentered.");
+            if (_isBusy) throw new InvalidOperationException("SimulationHost lifecycle and update cannot be reentered.");
         }
 
         private void EnsureUsable()
         {
             ObjectDisposedException.ThrowIf(_state == State.Disposed, this);
             if (_state == State.Failed) throw new InvalidOperationException("System initialization failed; this session cannot run.");
-        }
-
-        /// <summary>Advances the simulation within the frame budget, then runs frame systems.
-        /// Samples time once after initialization; the first delta starts at construction.
-        /// Tick/playback/frame failures retain the accepted sample and consumed steps.
-        /// The next update measures only new time; pending steps share its budget.</summary>
-        public void Update()
-        {
-            EnsureIdle();
-            EnsureUsable();
-            World.Execution.EnsureStructuralAccess();
-            _busy = true;
-
-            try
-            {
-                InitializeCore();
-                _clock.AdvanceClamped(_policy.MaxTicksPerFrame);
-
-                while (_clock.TryStep(out var ctx))
-                    _scheduler.RunTick(ctx);
-
-                var snapshot = _clock.GetSnapshot();
-                _scheduler.RunFrame(snapshot);
-            }
-            finally
-            {
-                _busy = false;
-            }
         }
     }
 }

@@ -1,12 +1,12 @@
-using System.Buffers;
-using System.Numerics;
-using System.Runtime.CompilerServices;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
+using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Textures;
-using MBG.Graphics.Rendering;
+using System.Buffers;
+using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace MBG.Graphics.Commands
 {
@@ -29,9 +29,11 @@ namespace MBG.Graphics.Commands
 
     internal struct PooledStream<T>
     {
-        private T[]? _items;
-        internal int Count { get; private set; }
         internal readonly T this[int index] => _items![index];
+
+        internal int Count { get; private set; }
+
+        private T[]? _items;
 
         internal void EnsureCapacity()
         {
@@ -92,8 +94,6 @@ namespace MBG.Graphics.Commands
             return index;
         }
 
-        private T Backend<T>(int index) where T : class => (T)_resources[index].Backend;
-
         internal void ValidatePresentation()
         {
             for (int i = 0; i < _commands.Count; i++)
@@ -109,8 +109,8 @@ namespace MBG.Graphics.Commands
                 {
                     case CommandKind.BeginRenderPass:
                         backend.BeginRenderPass(command.Pass!,
-                            command.Texture.Slot < 0 ? null : Backend<ITexture2DBackend>(command.Texture.Slot),
-                            command.Texture.Resource < 0 ? null : Backend<ITexture2DBackend>(command.Texture.Resource),
+                            command.Texture.Slot < 0 ? null : GetBackend<ITexture2DBackend>(command.Texture.Slot),
+                            command.Texture.Resource < 0 ? null : GetBackend<ITexture2DBackend>(command.Texture.Resource),
                             command.Viewport.Width, command.Viewport.Height);
                         break;
                     case CommandKind.EndRenderPass:
@@ -128,30 +128,30 @@ namespace MBG.Graphics.Commands
 
                     case CommandKind.Texture:
                         var texture = command.Texture;
-                        backend.SetTexture(texture.Slot, texture.Resource < 0 ? null : Backend<ITexture2DBackend>(texture.Resource));
+                        backend.SetTexture(texture.Slot, texture.Resource < 0 ? null : GetBackend<ITexture2DBackend>(texture.Resource));
                         break;
                     case CommandKind.Sampler:
                         var sampler = command.Texture;
-                        backend.SetSampler(sampler.Slot, sampler.Resource < 0 ? null : Backend<ISamplerBackend>(sampler.Resource));
+                        backend.SetSampler(sampler.Slot, sampler.Resource < 0 ? null : GetBackend<ISamplerBackend>(sampler.Resource));
                         break;
 
                     case CommandKind.BufferUpdate:
                         var update = command.Update;
-                        backend.UpdateBuffer(Backend<IBufferBackend>(update.Resource),
+                        backend.UpdateBuffer(GetBackend<IBufferBackend>(update.Resource),
                             _staging[update.Staging].AsSpan(0, update.Length), update.ByteOffset);
                         break;
 
                     case CommandKind.TextureUpdate:
                         var upload = command.Update;
                         var region = command.Viewport;
-                        backend.UpdateTexture(Backend<ITexture2DBackend>(upload.Resource),
+                        backend.UpdateTexture(GetBackend<ITexture2DBackend>(upload.Resource),
                             _staging[upload.Staging].AsSpan(0, upload.Length), region.X, region.Y, region.Width, region.Height);
                         break;
 
                     case CommandKind.DrawIndexed:
                         var draw = command.Draw;
-                        backend.DrawIndexed(Backend<IGraphicsPipelineBackend>(draw.Pipeline),
-                            Backend<IBufferBackend>(draw.Vertices), Backend<IBufferBackend>(draw.Indices),
+                        backend.DrawIndexed(GetBackend<IGraphicsPipelineBackend>(draw.Pipeline),
+                            GetBackend<IBufferBackend>(draw.Vertices), GetBackend<IBufferBackend>(draw.Indices),
                             draw.Count, draw.Offset, draw.Format);
                         break;
 
@@ -191,5 +191,7 @@ namespace MBG.Graphics.Commands
             ReturnCommands();
             ReleaseResources();
         }
+
+        private T GetBackend<T>(int index) where T : class => (T)_resources[index].Backend;
     }
 }

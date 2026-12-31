@@ -76,8 +76,7 @@ namespace MBG.Core.Geometry
             IntersectParameters(segment.A, (long)segment.B.X.Raw - segment.A.X.Raw,
                 (long)segment.B.Y.Raw - segment.A.Y.Raw, true, out rayPoint, out segmentPoint);
 
-        private bool IntersectParameters(Vec2Fix32 origin, long x, long y, bool segment,
-            out Fixed32 t, out Fixed32 s)
+        private bool IntersectParameters(Vec2Fix32 origin, long x, long y, bool segment, out Fixed32 t, out Fixed32 s)
         {
             t = s = default;
             Int128 determinant = GeometryMath.CrossRaw(Direction.X.Raw, Direction.Y.Raw, x, y);

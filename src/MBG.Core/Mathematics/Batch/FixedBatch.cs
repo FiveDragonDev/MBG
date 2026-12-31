@@ -1,7 +1,8 @@
-﻿using System.Numerics;
+﻿using MBG.Core.Mathematics.FixedPoint;
+using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace MBG.Core.Mathematics.FixedPoint
+namespace MBG.Core.Mathematics.Batch
 {
     public static class FixedBatch
     {
@@ -14,8 +15,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         }
 
         /// <summary>Computes left + right * scale, supporting either input as the destination.</summary>
-        public static void AddScaled(ReadOnlySpan<Fixed32> left, ReadOnlySpan<Fixed32> right,
-            Fixed32 scale, Span<Fixed32> destination)
+        public static void AddScaled(ReadOnlySpan<Fixed32> left, ReadOnlySpan<Fixed32> right, Fixed32 scale, Span<Fixed32> destination)
         {
             BatchHelpers.Validate(left, right, destination);
             Fixed32BatchKernel.AddScaled(MemoryMarshal.Cast<Fixed32, int>(left),
@@ -35,8 +35,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static void Subtract(ReadOnlySpan<Fixed64> left, ReadOnlySpan<Fixed64> right, Span<Fixed64> destination) =>
             AddSubtract64(left, right, destination, true);
 
-        internal static void AddSubtract32(ReadOnlySpan<Fixed32> left, ReadOnlySpan<Fixed32> right,
-            Span<Fixed32> destination, bool subtract)
+        internal static void AddSubtract32(ReadOnlySpan<Fixed32> left, ReadOnlySpan<Fixed32> right, Span<Fixed32> destination, bool subtract)
         {
             BatchHelpers.Validate(left, right, destination);
 
@@ -70,8 +69,7 @@ namespace MBG.Core.Mathematics.FixedPoint
             for (; i < a.Length; i++) result[i] = subtract ? unchecked(a[i] - b[i]) : unchecked(a[i] + b[i]);
         }
 
-        internal static void AddSubtract64(ReadOnlySpan<Fixed64> left, ReadOnlySpan<Fixed64> right,
-            Span<Fixed64> destination, bool subtract)
+        internal static void AddSubtract64(ReadOnlySpan<Fixed64> left, ReadOnlySpan<Fixed64> right, Span<Fixed64> destination, bool subtract)
         {
             BatchHelpers.Validate(left, right, destination);
 

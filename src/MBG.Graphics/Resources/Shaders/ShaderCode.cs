@@ -8,7 +8,7 @@ namespace MBG.Graphics.Resources.Shaders
     {
         // A copy prevents MemoryMarshal.TryGetArray from exposing mutable snapshot storage.
         public ReadOnlyMemory<byte> Data => _data.ToArray();
-        
+
         public ShaderCodeFormat Format { get; }
         public string EntryPoint { get; }
 
@@ -20,10 +20,10 @@ namespace MBG.Graphics.Resources.Shaders
 
             if (data.IsEmpty) throw new ArgumentException("Shader code cannot be empty.", nameof(data));
             ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
-            
+
             Format = format;
             EntryPoint = entryPoint;
-            
+
             _data = [.. data];
         }
 

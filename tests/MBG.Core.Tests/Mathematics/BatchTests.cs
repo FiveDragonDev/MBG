@@ -1,3 +1,4 @@
+using MBG.Core.Mathematics.Batch;
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Core.Mathematics.Vectors;
 using System.Runtime.InteropServices;

@@ -47,7 +47,7 @@ namespace MBG.Game.Physics
             }
             else
             {
-                var closest = new Vec2Fix32(
+                Vec2Fix32 closest = new(
                     FixedMath.Clamp(a.Center.X, b.Min.X, b.Max.X),
                     FixedMath.Clamp(a.Center.Y, b.Min.Y, b.Max.Y));
                 Radial(a.Center - closest, a.Radius, out normal, out depth);

@@ -1,4 +1,3 @@
-using System.Reflection;
 using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Archetypes;
 using MBG.Engine.Ecs.Commands;
@@ -6,6 +5,7 @@ using MBG.Engine.Ecs.Components;
 using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Queries;
 using MBG.Engine.Ecs.Storage;
+using System.Reflection;
 using Xunit;
 
 namespace MBG.Engine.Tests.Ecs

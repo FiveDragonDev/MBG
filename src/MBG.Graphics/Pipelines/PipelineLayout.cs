@@ -13,9 +13,9 @@ namespace MBG.Graphics.Pipelines
         public PipelineLayout(params TextureBinding[] textures)
         {
             ArgumentNullException.ThrowIfNull(textures);
-            
-            var copy = textures.ToArray();
-            
+
+            TextureBinding[] copy = [.. textures];
+
             HashSet<string> names = [with(StringComparer.Ordinal)];
             HashSet<int> slots = [];
 
@@ -25,7 +25,7 @@ namespace MBG.Graphics.Pipelines
                 ArgumentOutOfRangeException.ThrowIfNegative(binding.Slot);
                 if (!names.Add(binding.Name) || !slots.Add(binding.Slot)) throw new ArgumentException("Texture names and slots must be unique.", nameof(textures));
             }
-            
+
             Textures = Array.AsReadOnly(copy);
         }
 

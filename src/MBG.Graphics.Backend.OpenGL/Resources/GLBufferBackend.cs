@@ -1,5 +1,5 @@
-﻿using MBG.Graphics.Resources.Buffers;
-using MBG.Graphics.Backend.OpenGL.Devices;
+﻿using MBG.Graphics.Backend.OpenGL.Devices;
+using MBG.Graphics.Resources.Buffers;
 using OpenTK.Graphics.OpenGL4;
 using System.Runtime.InteropServices;
 
@@ -29,8 +29,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             _ => throw new ArgumentOutOfRangeException(nameof(hint))
         };
 
-        internal static GLBufferBackend Create(GLGraphicsDevice device, BufferUsage usage, int byteSize,
-            ReadOnlySpan<byte> data, BufferUpdateHint updateHint)
+        internal static GLBufferBackend Create(GLGraphicsDevice device, BufferUsage usage, int byteSize, ReadOnlySpan<byte> data, BufferUpdateHint updateHint)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(byteSize);
             if (!data.IsEmpty && data.Length != byteSize) throw new ArgumentException("Initial data size mismatch.");

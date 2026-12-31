@@ -34,10 +34,10 @@
         private WindowEvent(WindowEventType type, int x, int y) : this(type, (unchecked((ulong)x) << 32) | unchecked((uint)y)) { }
 
         public static WindowEvent Moved(int x, int y) => new(WindowEventType.Moved, x, y);
-        
+
         public static WindowEvent WindowResized(int x, int y) => new(WindowEventType.WindowResized, x, y);
         public static WindowEvent FramebufferResized(int x, int y) => new(WindowEventType.FramebufferResized, x, y);
-        
+
         public static WindowEvent Closed() => new(WindowEventType.CloseRequested);
 
         public static WindowEvent Focused() => new(WindowEventType.FocusGained);

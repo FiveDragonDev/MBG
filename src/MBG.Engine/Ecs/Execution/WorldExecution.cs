@@ -35,7 +35,7 @@ namespace MBG.Engine.Ecs.Execution
         {
             if (_executingSystems)
                 throw new InvalidOperationException("Structural operations and playback are forbidden while systems execute.");
-        
+
             if (_queryLeases.Count != 0)
                 throw new InvalidOperationException("Structural changes are not allowed during query iteration.");
         }

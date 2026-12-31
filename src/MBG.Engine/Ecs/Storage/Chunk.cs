@@ -1,6 +1,6 @@
 using MBG.Engine.Ecs.Archetypes;
-using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Components;
+using MBG.Engine.Ecs.Entities;
 
 namespace MBG.Engine.Ecs.Storage
 {
@@ -9,7 +9,7 @@ namespace MBG.Engine.Ecs.Storage
     {
         public int Capacity => _entities.Length;
         public int Count { get; private set; }
-        
+
         public ReadOnlySpan<EntityHandle> Entities => _entities.AsSpan(0, Count);
 
         public Archetype Archetype { get; }
@@ -48,7 +48,7 @@ namespace MBG.Engine.Ecs.Storage
         {
             ComponentContract<T>.RequireValue();
             ValidateRow(row);
-            
+
             if (!_byType.TryGetValue(typeof(T), out var column))
                 throw new InvalidOperationException("The archetype does not contain this component.");
 
@@ -92,11 +92,11 @@ namespace MBG.Engine.Ecs.Storage
 
             foreach (var column in _columns) column.RemoveAt(row, last);
             if (row != last) _entities[row] = moved;
-            
+
             _entities[last] = default;
             Count = last;
             if (last == Capacity - 1) Archetype.MarkAvailable(this);
-            
+
             return moved;
         }
 

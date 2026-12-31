@@ -1,8 +1,8 @@
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
+using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Textures;
-using MBG.Graphics.Rendering;
 
 namespace MBG.Graphics.Commands
 {
@@ -21,7 +21,6 @@ namespace MBG.Graphics.Commands
         void UpdateBuffer(IBufferBackend buffer, ReadOnlySpan<byte> data, int byteOffset) => buffer.Update(data, byteOffset);
         void UpdateTexture(ITexture2DBackend texture, ReadOnlySpan<byte> data, int x, int y, int width, int height) => texture.Update(data, x, y, width, height);
 
-        void DrawIndexed(IGraphicsPipelineBackend pipeline, IBufferBackend vertices, IBufferBackend indices,
-            int indexCount, int indexOffset, IndexFormat indexFormat);
+        void DrawIndexed(IGraphicsPipelineBackend pipeline, IBufferBackend vertices, IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat);
     }
 }

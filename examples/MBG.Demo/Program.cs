@@ -5,36 +5,36 @@ using MBG.Game.Physics.Components;
 using MBG.Graphics.Backend.OpenGL;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
+using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources.Buffers;
-using MBG.Graphics.Resources.Vertices;
 using MBG.Graphics.Resources.Shaders;
+using MBG.Graphics.Resources.Textures;
+using MBG.Graphics.Resources.Vertices;
 using MBG.Platform.Windowing;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using MBG.Graphics.Resources.Textures;
-using MBG.Graphics.Rendering;
 
 namespace MBG.Demo
 {
     internal sealed class DemoViewSystem : IFrameSystem
     {
-        private static readonly QueryDescription Moving = QueryDescription.Create()
+        private static readonly QueryDescription _moving = QueryDescription.Create()
             .WithAll<Position>()
             .WithAll<Velocity>()
             .Build();
 
         public void Frame(in FrameSystemContext ctx)
         {
-            var t = ctx.Time.SimulationTime.Elapsed;
+            var elapsed = ctx.Time.SimulationTime.Elapsed;
 
-            foreach (var c in ctx.World.Query(Moving))
+            foreach (var chunk in ctx.World.Query(_moving))
             {
-                var e = c.Entities;
-                var p = c.Read<Position>();
-                var v = c.Read<Velocity>();
+                var entities = chunk.Entities;
+                var positions = chunk.Read<Position>();
+                var velocities = chunk.Read<Velocity>();
 
-                for (int i = 0; i < c.Count; i++)
-                    Console.WriteLine($"{e[i]} | {p[i].Value.ToString("F3")} m | {v[i].Value.ToString("F3")} m/s | {t:F2} s ({ctx.Time.SimulationTime.Tick} tick)");
+                for (int i = 0; i < chunk.Count; i++)
+                    Console.WriteLine($"{entities[i]} | {positions[i].Value.ToString("F3")} m | {velocities[i].Value.ToString("F3")} m/s | {elapsed:F2} s ({ctx.Time.SimulationTime.Tick} tick)");
             }
         }
     }
@@ -54,14 +54,14 @@ namespace MBG.Demo
     {
         private static int Main(string[] args)
         {
-            OpenGLBackend graphics = new(new OpenGLOptions
+            OpenGLBackend graphics = new(new()
             {
                 RequestedVersion = new(3, 3),
                 Profile = OpenGLProfile.Core,
             });
 
             using var windowSystem = graphics.CreateWindowSystem();
-            using var window = windowSystem.CreateWindow(new WindowCreateInfo()
+            using var window = windowSystem.CreateWindow(new()
             {
                 Title = "MBG.Demo",
                 Width = 800,
@@ -71,10 +71,6 @@ namespace MBG.Demo
 
             using GraphicsDevice device = graphics.CreateDevice(window);
             using var surface = graphics.CreateSurface(device, window);
-            using var offscreen = device.CreateTexture2D(new Texture2DDescription(256, 256, TextureFormat.RGBA8)
-            {
-                Usage = TextureUsage.RenderTarget | TextureUsage.Sampled
-            });
 
             Vertex[] vertices = [
                 new(new(-0.5f, -0.5f), new(0, 0)),
@@ -90,12 +86,12 @@ namespace MBG.Demo
             using var ebo = device.CreateBuffer(BufferUsage.Index, indices, BufferUpdateHint.Static);
 
             using var sampler = device.CreateSampler(new() { Filter = TextureFilter.Nearest });
-            using var texture = device.CreateTexture2D(new Texture2DDescription(2, 2, TextureFormat.RGB8), [
-                    11, 11, 11,
-                    196, 4, 2,
-                    16, 196, 32,
-                    16, 80, 255,
-                ]);
+            using var texture = device.CreateTexture2D(new(2, 2, TextureFormat.RGB8), [
+                11, 11, 11,
+                196, 4, 2,
+                16, 196, 32,
+                16, 80, 255,
+            ]);
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
@@ -129,7 +125,7 @@ namespace MBG.Demo
             using var pipeline = device.CreateGraphicsPipeline()
                 .WithShaders(vertexShader, fragmentShader)
                 .WithLayout(Vertex.Layout)
-                .WithBindingLayout(new PipelineLayout(new TextureBinding("uTexture", 0)))
+                .WithBindingLayout(new(new TextureBinding("uTexture", 0)))
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
@@ -151,10 +147,10 @@ namespace MBG.Demo
 
                 using var encoder = device.CreateCommandEncoder();
 
-                encoder.BeginRenderPass(new RenderPassDescription(offscreen)
+                encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
                 {
                     ColorLoad = AttachmentLoadOperation.Clear,
-                    ClearColor = new(1, 1, 1, 1)
+                    ClearColor = new(0, 0, 0, 1)
                 });
                 encoder.SetPipeline(pipeline);
 
@@ -169,19 +165,7 @@ namespace MBG.Demo
                 encoder.SetIndexBuffer(ebo);
 
                 encoder.DrawIndexed(indices.Length);
-                encoder.EndRenderPass();
 
-                encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
-                {
-                    ColorLoad = AttachmentLoadOperation.Clear,
-                    ClearColor = new(0, 0, 0, 1)
-                });
-                encoder.SetPipeline(pipeline);
-                encoder.SetTexture(0, offscreen);
-                encoder.SetSampler(0, sampler);
-                encoder.SetVertexBuffer(0, vbo);
-                encoder.SetIndexBuffer(ebo);
-                encoder.DrawIndexed(indices.Length);
                 encoder.EndRenderPass();
 
                 using (var commands = encoder.Finish())

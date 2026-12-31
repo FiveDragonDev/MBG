@@ -7,7 +7,7 @@ namespace MBG.Graphics.Commands
         internal GraphicsDevice Device { get; }
 
         private CommandStorage? _storage;
-        private bool _terminal;
+        private bool _isTerminal;
 
         internal CommandBuffer(GraphicsDevice device, CommandStorage storage)
         {
@@ -19,9 +19,9 @@ namespace MBG.Graphics.Commands
 
         internal void Execute(IRenderCommandBackend backend)
         {
-            if (_terminal) throw new InvalidOperationException("A command buffer can only be submitted once and must not be disposed.");
+            if (_isTerminal) throw new InvalidOperationException("A command buffer can only be submitted once and must not be disposed.");
             _storage!.ValidatePresentation();
-            _terminal = true;
+            _isTerminal = true;
 
             var storage = _storage!;
             _storage = null;
@@ -42,19 +42,19 @@ namespace MBG.Graphics.Commands
 
             if (executionError is not null)
             {
-                try { Device._backend.RetireSubmission(storage.ReleaseResources); }
+                try { Device.Backend.RetireSubmission(storage.ReleaseResources); }
                 catch (Exception retirementError) { throw new AggregateException(executionError, retirementError); }
 
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(executionError).Throw();
             }
-            else Device._backend.RetireSubmission(storage.ReleaseResources);
+            else Device.Backend.RetireSubmission(storage.ReleaseResources);
         }
 
         public void Dispose()
         {
-            if (_terminal) return;
+            if (_isTerminal) return;
             if (!Device.IsDisposed) Device.EnsureAvailable();
-            _terminal = true;
+            _isTerminal = true;
 
             var storage = _storage!;
             _storage = null;

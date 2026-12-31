@@ -1,5 +1,5 @@
-using MBG.Graphics.Pipelines;
 using MBG.Graphics.Commands;
+using MBG.Graphics.Pipelines;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Textures;
@@ -14,7 +14,7 @@ namespace MBG.Graphics.Devices
         GraphicsDeviceInformation? Information => null;
 
         IRenderCommandBackend Commands { get; }
-        
+
         IBufferBackend CreateBuffer(BufferUsage usage, int byteSize, ReadOnlySpan<byte> initialData, BufferUpdateHint updateHint);
         ITexture2DBackend CreateTexture2D(Texture2DDescription description, ReadOnlySpan<byte> data);
         ISamplerBackend CreateSampler(SamplerDescription description);

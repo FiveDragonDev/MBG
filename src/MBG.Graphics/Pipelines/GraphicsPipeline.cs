@@ -1,7 +1,7 @@
 using MBG.Graphics.Devices;
+using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Vertices;
-using MBG.Graphics.Resources;
 
 namespace MBG.Graphics.Pipelines
 {
@@ -18,8 +18,7 @@ namespace MBG.Graphics.Pipelines
 
         internal readonly IGraphicsPipelineBackend Backend;
 
-        internal GraphicsPipeline(GraphicsDevice device, GraphicsPipelineDescription description, ShaderProgram shader,
-            IGraphicsPipelineBackend backend) : base(device, backend, shader.Lifetime)
+        internal GraphicsPipeline(GraphicsDevice device, GraphicsPipelineDescription description, ShaderProgram shader, IGraphicsPipelineBackend backend) : base(device, backend, shader.Lifetime)
         {
             Backend = backend;
             Description = description;

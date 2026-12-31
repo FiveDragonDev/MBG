@@ -240,7 +240,7 @@ namespace MBG.Core.Mathematics.FixedPoint
         public static Fixed32 operator *(Fixed32 left, float right)
         {
             if (!float.IsFinite(right)) throw new ArgumentOutOfRangeException(nameof(right));
-            
+
             double product = left.Raw * (double)right;
             if (product > int.MaxValue) return MaxValue;
             if (product < int.MinValue) return MinValue;

@@ -18,7 +18,7 @@ namespace MBG.Engine.Timing.Ticks
 
             if (elapsedRaw < long.MinValue || elapsedRaw > long.MaxValue)
                 throw new OverflowException("TickTime.Elapsed is outside the Fixed64 (Q32.32 seconds) range.");
-            
+
             Elapsed = Fixed64.FromRaw((long)elapsedRaw);
         }
     }

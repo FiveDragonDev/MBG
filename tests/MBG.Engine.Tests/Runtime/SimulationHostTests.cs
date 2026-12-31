@@ -20,10 +20,12 @@ namespace MBG.Engine.Tests.Runtime
         {
             public Fixed64 X;
         }
+
         public struct Velocity
         {
             public Fixed64 X;
         }
+
         private struct Marker;
 
         private sealed class MovementSystem : ITickSystem
@@ -33,7 +35,7 @@ namespace MBG.Engine.Tests.Runtime
             public void Tick(in TickSystemContext context)
             {
                 Ticks++;
-            
+
                 foreach (var chunk in context.World.Query<Position, Velocity>())
                 {
                     var positions = chunk.Write<Position>();
@@ -55,6 +57,47 @@ namespace MBG.Engine.Tests.Runtime
 
                 LastPosition = context.World.Read<Position>(entity).X;
                 LastTick = context.Time.SimulationTime.Tick;
+            }
+        }
+
+        private sealed class Producer(EntityHandle entity, World owner) : ITickSystem
+        {
+            public void Tick(in TickSystemContext context)
+            {
+                context.World.Write<Position>(entity).X += Fixed64.One;
+                if (!context.World.Has<Marker>(entity)) context.Commands.Add(entity, new Marker());
+
+                Assert.Null(typeof(CommandWriter).GetMethod("Playback"));
+                Assert.Throws<InvalidOperationException>(() => owner.Create());
+            }
+        }
+
+        private sealed class Observer(EntityHandle entity) : ITickSystem, IFrameSystem
+        {
+            public readonly List<bool> TickMarkers = [];
+            public readonly List<Fixed64> Positions = [];
+
+            public bool FrameMarker;
+
+            public void Tick(in TickSystemContext context)
+            {
+                TickMarkers.Add(context.World.Has<Marker>(entity));
+                Positions.Add(context.World.Read<Position>(entity).X);
+            }
+
+            public void Frame(in FrameSystemContext context) => FrameMarker = context.World.Has<Marker>(entity);
+        }
+
+        private sealed class FailingSystem : ITickSystem
+        {
+            public bool Fail = true;
+
+            public void Tick(in TickSystemContext context)
+            {
+                if (!Fail) return;
+
+                context.Commands.Create();
+                throw new ArithmeticException();
             }
         }
 
@@ -96,34 +139,6 @@ namespace MBG.Engine.Tests.Runtime
             Assert.Equal(2, frame.Frames);
         }
 
-        private sealed class Producer(EntityHandle entity, World owner) : ITickSystem
-        {
-            public void Tick(in TickSystemContext context)
-            {
-                context.World.Write<Position>(entity).X += Fixed64.One;
-                if (!context.World.Has<Marker>(entity)) context.Commands.Add(entity, new Marker());
-
-                Assert.Null(typeof(CommandWriter).GetMethod("Playback"));
-                Assert.Throws<InvalidOperationException>(() => owner.Create());
-            }
-        }
-
-        private sealed class Observer(EntityHandle entity) : ITickSystem, IFrameSystem
-        {
-            public readonly List<bool> TickMarkers = [];
-            public readonly List<Fixed64> Positions = [];
-            
-            public bool FrameMarker;
-
-            public void Tick(in TickSystemContext context)
-            {
-                TickMarkers.Add(context.World.Has<Marker>(entity));
-                Positions.Add(context.World.Read<Position>(entity).X);
-            }
-
-            public void Frame(in FrameSystemContext context) => FrameMarker = context.World.Has<Marker>(entity);
-        }
-
         [Fact]
         public void PlaybackRunsAfterAllSystemsButBeforeNextTickAndFrame()
         {
@@ -137,12 +152,12 @@ namespace MBG.Engine.Tests.Runtime
             scheduler.AddTickSystem(new Producer(entity, world));
             scheduler.AddTickSystem(observer);
             scheduler.AddFrameSystem(observer);
-            
+
             ManualTimeSource source = new();
             SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
-            
+
             source.Advance(TimeSpan.FromMilliseconds(40));
-            
+
             host.Update();
             Assert.Equal(new[] { false, true }, observer.TickMarkers);
             Assert.Equal(new[] { Fixed64.One, Fixed64.FromUInt64(2) }, observer.Positions);
@@ -184,19 +199,6 @@ namespace MBG.Engine.Tests.Runtime
             Assert.Equal((ulong)(1 + expected), host.Clock.Current.Tick);
         }
 
-        private sealed class FailingSystem : ITickSystem
-        {
-            public bool Fail = true;
-            
-            public void Tick(in TickSystemContext context)
-            {
-                if (!Fail) return;
-                
-                context.Commands.Create();
-                throw new ArithmeticException();
-            }
-        }
-
         [Fact]
         public void FailedTickDiscardsCommandsAndReleasesHostPhase()
         {
@@ -208,13 +210,13 @@ namespace MBG.Engine.Tests.Runtime
             ManualTimeSource source = new();
             SimulationHost host = new(world, new SimulationPolicy(), TickRate.Default, source, scheduler);
             source.Advance(TimeSpan.FromMilliseconds(20));
-            
+
             Assert.Throws<ArithmeticException>(() => host.Update());
             Assert.Equal(0, world.EntityCount);
-            
+
             var entity = world.Create();
             system.Fail = false;
-            
+
             source.Advance(TimeSpan.FromMilliseconds(20));
             host.Update();
             Assert.Equal(1, world.EntityCount);

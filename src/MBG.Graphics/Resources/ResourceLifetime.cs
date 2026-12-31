@@ -20,9 +20,8 @@ namespace MBG.Graphics.Resources
             }
         }
 
-        internal bool OwnerReleased { get; private set; }
-
         internal IDisposable Backend => _backend;
+        internal bool OwnerReleased { get; private set; }
 
         private readonly GraphicsDevice _device;
         private readonly IDisposable _backend;

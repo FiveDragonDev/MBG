@@ -27,8 +27,7 @@ namespace MBG.Engine.Ecs.Components
         }
     }
 
-    internal readonly struct CreationValues<T1, T2>(T1 first, T2 second) : ICreationValues
-        where T1 : unmanaged where T2 : unmanaged
+    internal readonly struct CreationValues<T1, T2>(T1 first, T2 second) : ICreationValues where T1 : unmanaged where T2 : unmanaged
     {
         private readonly T1 _first = first;
         private readonly T2 _second = second;
@@ -55,8 +54,7 @@ namespace MBG.Engine.Ecs.Components
         }
     }
 
-    internal readonly struct CreationValues<T1, T2, T3>(T1 first, T2 second, T3 third) : ICreationValues
-        where T1 : unmanaged where T2 : unmanaged where T3 : unmanaged
+    internal readonly struct CreationValues<T1, T2, T3>(T1 first, T2 second, T3 third) : ICreationValues where T1 : unmanaged where T2 : unmanaged where T3 : unmanaged
     {
         private readonly T1 _first = first;
         private readonly T2 _second = second;

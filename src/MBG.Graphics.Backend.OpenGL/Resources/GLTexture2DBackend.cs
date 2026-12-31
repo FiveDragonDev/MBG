@@ -1,5 +1,5 @@
-using MBG.Graphics.Resources.Textures;
 using MBG.Graphics.Backend.OpenGL.Devices;
+using MBG.Graphics.Resources.Textures;
 using OpenTK.Graphics.OpenGL4;
 using System.Runtime.InteropServices;
 

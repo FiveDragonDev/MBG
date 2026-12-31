@@ -22,7 +22,7 @@ namespace MBG.Graphics.Resources.Buffers
         public BufferUsage Usage => _backend.Usage;
         public BufferUpdateHint UpdateHint => _backend.UpdateHint;
 
-        internal readonly IBufferBackend _backend;
+        private readonly IBufferBackend _backend;
 
         internal Buffer(GraphicsDevice device, IBufferBackend backend) : base(device, backend)
         {

@@ -1,5 +1,5 @@
-using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Components;
+using MBG.Engine.Ecs.Entities;
 
 namespace MBG.Engine.Ecs
 {
@@ -40,21 +40,21 @@ namespace MBG.Engine.Ecs
             Execution.EnsureStructuralAccess();
             if (!_entities.TryGetLocation(entity, out var source) || !_components.TryGetId<T>(out int id))
                 return false;
-            
+
             var ids = source.Chunk!.Archetype.ComponentIds;
             int index = ids.BinarySearch(id);
-            
+
             if (index < 0) return false;
 
             int[] targetIds = new int[ids.Length - 1];
             ids[..index].CopyTo(targetIds);
             ids[(index + 1)..].CopyTo(targetIds.AsSpan(index));
-            
+
             var target = _archetypes.GetOrCreate(targetIds).GetOrCreateChunk(_chunkCapacity);
             int row = PrepareMigration(entity, source, target);
-            
+
             CommitMigration(entity, source, target, row);
-            
+
             return true;
         }
 

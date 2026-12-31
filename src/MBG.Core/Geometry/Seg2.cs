@@ -84,7 +84,7 @@ namespace MBG.Core.Geometry
 
         public static bool operator ==(Seg2 a, Seg2 b) => a.A == b.A && a.B == b.B;
         public static bool operator !=(Seg2 a, Seg2 b) => !(a == b);
-        
+
         public bool Equals(Seg2 other) => A == other.A && B == other.B;
         public override bool Equals(object? obj) => obj is Seg2 o && Equals(o);
 

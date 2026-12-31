@@ -69,7 +69,7 @@ namespace MBG.Engine.Ecs.Archetypes
             hash.Add(componentIds.Length);
 
             foreach (int id in componentIds) hash.Add(id);
-            
+
             int key = hash.ToHashCode();
 
             _byHash.TryGetValue(key, out var first);
@@ -79,11 +79,11 @@ namespace MBG.Engine.Ecs.Archetypes
             int nextCount = checked(Count + 1);
             _ordered.EnsureCapacity(nextCount);
             Archetype archetype = new(this, _components, Count, componentIds, first);
-            
+
             _byHash[key] = archetype;
             _ordered.Add(archetype);
             Count = nextCount;
-            
+
             return archetype;
         }
     }

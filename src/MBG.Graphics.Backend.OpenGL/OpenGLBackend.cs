@@ -1,9 +1,9 @@
 using Hexa.NET.GLFW;
 using MBG.Graphics.Backend.OpenGL.Devices;
 using MBG.Graphics.Devices;
-using MBG.Platform.Windowing.GLFWBackend;
-using MBG.Platform.Windowing;
 using MBG.Graphics.Rendering;
+using MBG.Platform.Windowing;
+using MBG.Platform.Windowing.GLFWBackend;
 
 namespace MBG.Graphics.Backend.OpenGL
 {
@@ -25,7 +25,7 @@ namespace MBG.Graphics.Backend.OpenGL
         public PresentationSurface CreateSurface(GraphicsDevice device, IWindow window)
         {
             device.EnsureAvailable();
-            if (device._backend is not GLGraphicsDevice gl) throw new ArgumentException("An OpenGL device is required.");
+            if (device.Backend is not GLGraphicsDevice gl) throw new ArgumentException("An OpenGL device is required.");
             return gl.CreateSurface(device, window);
         }
 

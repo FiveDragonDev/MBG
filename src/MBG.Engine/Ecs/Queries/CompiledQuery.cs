@@ -40,23 +40,23 @@ namespace MBG.Engine.Ecs.Queries
             _missingRequired = false;
 
             List<int> all = [], none = [];
-            
+
             foreach (var type in _description.All)
             {
                 if (_components.TryGetId(type, out int id)) all.Add(id);
                 else _missingRequired = true;
             }
-            
+
             foreach (var type in _description.None)
                 if (_components.TryGetId(type, out int id))
                     none.Add(id);
 
             all.Sort();
             none.Sort();
-            
+
             _all = new([.. all]);
             _none = new([.. none]);
-            
+
             _componentCount = _components.Count;
         }
 

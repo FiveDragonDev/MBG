@@ -1,8 +1,8 @@
-using MBG.Engine.Scheduling.Systems;
-using MBG.Engine.Timing.Ticks;
 using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Commands;
 using MBG.Engine.Ecs.Commands.Deferred;
+using MBG.Engine.Scheduling.Systems;
+using MBG.Engine.Timing.Ticks;
 
 namespace MBG.Engine.Scheduling
 {
@@ -16,7 +16,7 @@ namespace MBG.Engine.Scheduling
         private readonly List<CommandBuffer> _buffers = [];
         private readonly DeferredEntityResults _results = new();
         private World? _world;
-        private bool _closed;
+        private bool _registrationClosed;
 
         public void AddTickSystem(ITickSystem system)
         {
@@ -32,19 +32,6 @@ namespace MBG.Engine.Scheduling
             AddOwned(system);
         }
 
-        private void EnsureRegistration<T>(T system, List<T> phase) where T : IGameSystem
-        {
-            if (_closed) throw new InvalidOperationException("System registration is closed.");
-            ArgumentNullException.ThrowIfNull(system);
-            if (phase.Any(item => ReferenceEquals(item, system)))
-                throw new ArgumentException("The system is already registered in this phase.", nameof(system));
-        }
-
-        private void AddOwned(IGameSystem system)
-        {
-            if (!_systems.Any(item => ReferenceEquals(item, system))) _systems.Add(system);
-        }
-
         IReadOnlyList<IGameSystem> IScheduler.Attach(World world)
         {
             if (_world is not null) throw new InvalidOperationException("The scheduler already belongs to a session.");
@@ -52,7 +39,7 @@ namespace MBG.Engine.Scheduling
             return _systems.AsReadOnly();
         }
 
-        void IScheduler.CloseRegistration() => _closed = true;
+        void IScheduler.CloseRegistration() => _registrationClosed = true;
 
         void IScheduler.RunTick(in TickTime ctx)
         {
@@ -107,6 +94,19 @@ namespace MBG.Engine.Scheduling
             _tickSystems.Clear();
             _frameSystems.Clear();
             _systems.Clear();
+        }
+
+        private void EnsureRegistration<T>(T system, List<T> phase) where T : IGameSystem
+        {
+            if (_registrationClosed) throw new InvalidOperationException("System registration is closed.");
+            ArgumentNullException.ThrowIfNull(system);
+            if (phase.Any(item => ReferenceEquals(item, system)))
+                throw new ArgumentException("The system is already registered in this phase.", nameof(system));
+        }
+
+        private void AddOwned(IGameSystem system)
+        {
+            if (!_systems.Any(item => ReferenceEquals(item, system))) _systems.Add(system);
         }
     }
 }

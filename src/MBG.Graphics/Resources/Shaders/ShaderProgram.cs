@@ -6,8 +6,8 @@ namespace MBG.Graphics.Resources.Shaders
 
     public sealed class ShaderProgram : GraphicsResource
     {
-        internal readonly IShaderProgramBackend _backend;
+        internal readonly IShaderProgramBackend Backend;
 
-        internal ShaderProgram(GraphicsDevice device, IShaderProgramBackend backend) : base(device, backend) => _backend = backend;
+        internal ShaderProgram(GraphicsDevice device, IShaderProgramBackend backend) : base(device, backend) => Backend = backend;
     }
 }

@@ -22,16 +22,10 @@ namespace MBG.Engine.Ecs.Access
 
         public WritableQueryEnumerable Query(QueryDescription description) => new(_world.GetQuery(description));
 
-        public WritableQueryEnumerable Query<T>()
-            where T : unmanaged => Query(RequiredQuery<T>.Description);
+        public WritableQueryEnumerable Query<T>() where T : unmanaged => Query(RequiredQuery<T>.Description);
 
-        public WritableQueryEnumerable Query<T1, T2>()
-            where T1 : unmanaged
-            where T2 : unmanaged => Query(RequiredQuery<T1, T2>.Description);
-        
-        public WritableQueryEnumerable Query<T1, T2, T3>()
-            where T1 : unmanaged
-            where T2 : unmanaged
-            where T3 : unmanaged => Query(RequiredQuery<T1, T2, T3>.Description);
+        public WritableQueryEnumerable Query<T1, T2>() where T1 : unmanaged where T2 : unmanaged => Query(RequiredQuery<T1, T2>.Description);
+
+        public WritableQueryEnumerable Query<T1, T2, T3>() where T1 : unmanaged where T2 : unmanaged where T3 : unmanaged => Query(RequiredQuery<T1, T2, T3>.Description);
     }
 }

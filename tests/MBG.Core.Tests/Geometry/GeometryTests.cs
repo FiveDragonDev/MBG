@@ -1,7 +1,7 @@
-using System.Numerics;
 using MBG.Core.Geometry;
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Core.Mathematics.Vectors;
+using System.Numerics;
 using Xunit;
 
 namespace MBG.Core.Tests.Geometry
@@ -112,7 +112,7 @@ namespace MBG.Core.Tests.Geometry
         [Fact]
         public void NearlyParallelRaysAndLargeCirclesRemainValid()
         {
-            var direction = new Vec2Fix32(Fixed32.One, Fixed32.Epsilon32);
+            Vec2Fix32 direction = new(Fixed32.One, Fixed32.Epsilon32);
             var ray = Ray2.FromOriginDirectionUnsafe(Vec2Fix32.Zero, direction);
             var other = Ray2.FromOriginDirectionUnsafe(new Vec2Fix32(Fixed32.Zero, Fixed32.FromRaw(1)), Vec2Fix32.UnitX);
             Assert.True(ray.TryIntersect(other, out var t, out var s));

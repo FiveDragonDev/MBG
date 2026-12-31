@@ -1,5 +1,5 @@
-using System.Runtime.InteropServices;
 using MBG.Engine.Ecs.Entities;
+using System.Runtime.InteropServices;
 
 namespace MBG.Engine.Ecs.Commands.Recording
 {
@@ -22,7 +22,7 @@ namespace MBG.Engine.Ecs.Commands.Recording
             public void Set(World world, EntityHandle entity, ReadOnlySpan<byte> payload) =>
                 world.Set(entity, MemoryMarshal.Read<T>(payload));
             public void Remove(World world, EntityHandle entity) => world.Remove<T>(entity);
-            
+
             public void AddTag(World world, EntityHandle entity) => world.AddTagType<T>(entity);
         }
 
@@ -35,11 +35,11 @@ namespace MBG.Engine.Ecs.Commands.Recording
             id = checked(_commands.Count + 1);
 
             _commands.EnsureCapacity(id);
-            
+
             ComponentCommand<T> command = new();
             _ids.Add(typeof(T), id);
             _commands.Add(command);
-            
+
             return id;
         }
 

@@ -1,7 +1,7 @@
 using MBG.Engine.Ecs.Commands.Deferred;
 using MBG.Engine.Ecs.Commands.Recording;
-using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Components;
+using MBG.Engine.Ecs.Entities;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -50,12 +50,10 @@ namespace MBG.Engine.Ecs.Commands
         public DeferredEntity Create<T1>(in T1 first) where T1 : unmanaged =>
             RecordCreate(new CreationValues<T1>(first));
 
-        public DeferredEntity Create<T1, T2>(in T1 first, in T2 second)
-            where T1 : unmanaged where T2 : unmanaged =>
+        public DeferredEntity Create<T1, T2>(in T1 first, in T2 second) where T1 : unmanaged where T2 : unmanaged =>
             RecordCreate(new CreationValues<T1, T2>(first, second));
 
-        public DeferredEntity Create<T1, T2, T3>(in T1 first, in T2 second, in T3 third)
-            where T1 : unmanaged where T2 : unmanaged where T3 : unmanaged =>
+        public DeferredEntity Create<T1, T2, T3>(in T1 first, in T2 second, in T3 third) where T1 : unmanaged where T2 : unmanaged where T3 : unmanaged =>
             RecordCreate(new CreationValues<T1, T2, T3>(first, second, third));
 
         public void Destroy(EntityHandle entity) => Record(CommandKind.Destroy, entity, -1, 0);

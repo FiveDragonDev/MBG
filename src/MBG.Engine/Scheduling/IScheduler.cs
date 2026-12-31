@@ -1,6 +1,6 @@
-﻿using MBG.Engine.Scheduling.Systems;
+﻿using MBG.Engine.Ecs;
+using MBG.Engine.Scheduling.Systems;
 using MBG.Engine.Timing.Ticks;
-using MBG.Engine.Ecs;
 
 namespace MBG.Engine.Scheduling
 {
@@ -15,10 +15,10 @@ namespace MBG.Engine.Scheduling
         internal IReadOnlyList<IGameSystem> Attach(World world);
 
         internal void CloseRegistration();
-        
+
         internal void RunTick(in TickTime ctx);
         internal void RunFrame(in FrameTime clock);
-        
+
         internal void Clear();
     }
 }

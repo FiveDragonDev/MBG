@@ -1,6 +1,6 @@
-using System.Globalization;
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Core.Mathematics.Vectors;
+using System.Globalization;
 using Xunit;
 
 namespace MBG.Core.Tests.Mathematics

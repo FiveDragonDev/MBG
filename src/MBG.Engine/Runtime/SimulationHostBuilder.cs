@@ -16,7 +16,7 @@ namespace MBG.Engine.Runtime
         private SimulationPolicy _policy = new();
 
         private readonly List<IGameSystem> _systems = [];
-        
+
         private bool _built;
 
         public SimulationHostBuilder WithWorld(World world)
@@ -60,10 +60,10 @@ namespace MBG.Engine.Runtime
 
             if (system is not ITickSystem && system is not IFrameSystem)
                 throw new ArgumentException("A system must implement ITickSystem or IFrameSystem.", nameof(system));
-            
+
             if (_systems.Any(item => ReferenceEquals(item, system)))
                 throw new ArgumentException("The system is already registered.", nameof(system));
-            
+
             _systems.Add(system);
             return this;
         }
@@ -74,9 +74,9 @@ namespace MBG.Engine.Runtime
         {
             EnsureAvailable();
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(_policy.MaxTicksPerFrame);
-            
+
             SequentialScheduler scheduler = new();
-            
+
             foreach (var system in _systems)
             {
                 if (system is ITickSystem tick) scheduler.AddTickSystem(tick);
@@ -90,9 +90,9 @@ namespace MBG.Engine.Runtime
                 stopwatch.Start();
                 source = stopwatch;
             }
-            
+
             SimulationHost host = new(_world ?? new(), _policy, _rate, source, scheduler);
-            
+
             _built = true;
             _systems.Clear();
             return host;

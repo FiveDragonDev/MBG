@@ -23,7 +23,7 @@ namespace MBG.Engine.Tests.Ecs
             ComponentRegistry components = new();
 
             RegisterTree<int>(components, depth);
-            
+
             return new(components);
         }
 
@@ -97,19 +97,19 @@ namespace MBG.Engine.Tests.Ecs
         public void LargeUnsortedSetsUseSameCanonicalArchetypeAndRejectDuplicates()
         {
             var registry = CreateRegistry(7);
-            
+
             int[] sorted = [.. Enumerable.Range(1, 255)];
             int[] reverse = [.. sorted.Reverse()];
 
             var archetype = registry.GetOrCreate(reverse);
-            
+
             Assert.Same(archetype, registry.GetOrCreate(sorted));
             Assert.Same(archetype, registry.GetOrCreate(reverse));
-            
+
             reverse[0] = reverse[^1];
-            
+
             Assert.Throws<ArgumentException>(() => registry.GetOrCreate(reverse));
-            
+
             Assert.Equal(sorted, archetype.ComponentIds.ToArray());
             Assert.Equal(2, registry.Count);
         }

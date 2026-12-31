@@ -236,15 +236,15 @@ namespace MBG.Engine.Tests.Ecs
 
             copy.Dispose();
             first.Dispose();
-            
+
             Assert.Throws<InvalidOperationException>(() => world.Clear());
             bool expired = false;
-            
+
             try { _ = view.Count; }
             catch (InvalidOperationException) { expired = true; }
-            
+
             Assert.True(expired);
-            
+
             second.Dispose();
             world.Clear();
         }

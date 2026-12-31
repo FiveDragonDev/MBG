@@ -1,18 +1,18 @@
-﻿using MBG.Graphics.Backend.OpenGL.Resources;
-using MBG.Graphics.Devices;
+﻿using Hexa.NET.GLFW;
+using MBG.Graphics.Backend.OpenGL.Resources;
 using MBG.Graphics.Commands;
+using MBG.Graphics.Devices;
+using MBG.Graphics.Pipelines;
+using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
-using MBG.Graphics.Pipelines;
-using MBG.Graphics.Resources.Vertices;
 using MBG.Graphics.Resources.Textures;
+using MBG.Graphics.Resources.Vertices;
 using MBG.Platform.Windowing;
-using Hexa.NET.GLFW;
-using System.Text;
+using MBG.Platform.Windowing.GLFWBackend;
 using OpenTK;
 using OpenTK.Graphics.OpenGL4;
-using MBG.Platform.Windowing.GLFWBackend;
-using MBG.Graphics.Rendering;
+using System.Text;
 
 namespace MBG.Graphics.Backend.OpenGL.Devices
 {
@@ -23,17 +23,36 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             public unsafe nint GetProcAddress(string procName) => (nint)GLFW.GetProcAddress(procName);
         }
 
-        private sealed class Pipeline(GraphicsPipelineDescription description, GLShaderProgramBackend shader,
-            GLBindingLayout bindings) : IGraphicsPipelineBackend
+        private sealed class Pipeline(GraphicsPipelineDescription description, GLShaderProgramBackend shader, GLBindingLayout bindings) : IGraphicsPipelineBackend
         {
-            public VertexLayout VertexLayout => description.VertexLayout;
-            public GraphicsPipelineDescription Description => description;
-            public GLBindingLayout Bindings => bindings;
+            public VertexLayout VertexLayout => Description.VertexLayout;
 
+            public GraphicsPipelineDescription Description { get; } = description;
+            public GLBindingLayout Bindings { get; } = bindings;
             public GLShaderProgramBackend Shader { get; } = shader;
 
             public void Dispose() { }
         }
+
+        private sealed class SurfaceBackend(GLGraphicsDevice device) : IPresentationSurfaceBackend
+        {
+            private readonly GLGraphicsDevice _device = device;
+
+            public DrawableInfo GetDrawable()
+            {
+                _device.ValidateAccess();
+                var (width, height) = _device._window.FramebufferSize;
+                bool minimized = _device._window.State == WindowState.Minimized;
+                return new(minimized ? 0 : width, minimized ? 0 : height,
+                    _device._window.FramebufferGeneration, _device.Information.DepthBits > 0);
+            }
+
+            public void Present(PresentMode mode) => _device.Present(mode);
+
+            public void Dispose() => _device._surfaceCreated = false;
+        }
+
+        public OpenGLDeviceInformation Information { get; }
 
         GraphicsDeviceInformation IGraphicsDeviceBackend.Information => Information;
         IRenderCommandBackend IGraphicsDeviceBackend.Commands => this;
@@ -41,61 +60,29 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         internal int MaxTextureSlots => _maxTextureSlots;
         internal int MaxTextureSize { get; }
 
-        public OpenGLDeviceInformation Information { get; }
+        private readonly GLFWWindow _window;
+        private readonly int _vertexArray;
+        private readonly int _maxAttributes;
+        private readonly int _maxTextureSlots;
 
         private static readonly HashSet<GLFWWindow> _ownedWindows = [];
-
         private readonly HashSet<int> _enabledAttributes = [];
         private readonly Dictionary<int, int> _textures = [];
         private readonly Dictionary<int, int> _samplers = [];
 
         private VertexLayout? _layout;
         private GLBufferBackend? _vertices, _indices;
-
         private int _activeTexture;
         private int _program;
         private int _copyWriteBuffer;
         private bool _vertexArrayBound;
         private readonly GLRenderStateCache _renderState = new(new GLRenderStateSink());
         private int? _swapInterval;
-        private bool _disposed;
+        private bool _isDisposed;
         private int _passFramebuffer;
         private bool _passHasDepth;
         private bool _surfaceCreated;
-
-        private sealed class SurfaceBackend(GLGraphicsDevice device) : IPresentationSurfaceBackend
-        {
-            public DrawableInfo GetDrawable()
-            {
-                device.ValidateAccess();
-                var (width, height) = device._window.FramebufferSize;
-                bool minimized = device._window.State == WindowState.Minimized;
-                return new(minimized ? 0 : width, minimized ? 0 : height,
-                    device._window.FramebufferGeneration, device.Information.DepthBits > 0);
-            }
-
-            public void Present(PresentMode mode) => device.Present(mode);
-
-            public void Dispose() => device._surfaceCreated = false;
-        }
-
-        internal PresentationSurface CreateSurface(GraphicsDevice device, IWindow window)
-        {
-            ValidateAccess();
-            if (!ReferenceEquals(window, _window)) throw new NotSupportedException("Only the device's original window is supported.");
-            if (_surfaceCreated) throw new InvalidOperationException("This device already has a surface.");
-
-            var surface = new PresentationSurface(device, new SurfaceBackend(this));
-            _surfaceCreated = true;
-            return surface;
-        }
-
-        private readonly int _vertexArray;
-        private readonly int _maxAttributes;
-        private readonly int _maxTextureSlots;
-
         private DebugProc? _debugCallback;
-        private readonly GLFWWindow _window;
 
         private GLGraphicsDevice(GLFWWindow window, OpenGLOptions options)
         {
@@ -111,7 +98,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             _maxTextureSlots = GL.GetInteger(GetPName.MaxCombinedTextureImageUnits);
             MaxTextureSize = GL.GetInteger(GetPName.MaxTextureSize);
 
-            var version = new Version(GL.GetInteger(GetPName.MajorVersion), GL.GetInteger(GetPName.MinorVersion));
+            Version version = new(GL.GetInteger(GetPName.MajorVersion), GL.GetInteger(GetPName.MinorVersion));
             int flags = GL.GetInteger(GetPName.ContextFlags);
 
             GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, FramebufferAttachment.BackLeft,
@@ -143,10 +130,10 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                 _vertexArray = GL.GenVertexArray();
                 CheckError("vertex array creation");
                 GL.Disable(EnableCap.ScissorTest);
-                
+
                 if (options.SrgbCapable) GL.Enable(EnableCap.FramebufferSrgb);
                 else GL.Disable(EnableCap.FramebufferSrgb);
-                
+
                 if (options.Samples > 0) GL.Enable(EnableCap.Multisample);
                 else GL.Disable(EnableCap.Multisample);
 
@@ -157,7 +144,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                         try { System.Diagnostics.Trace.WriteLine($"OpenGL {severity} ({id}): {System.Runtime.InteropServices.Marshal.PtrToStringAnsi(message, length)}"); }
                         catch { }
                     };
-                
+
                     GL.DebugMessageCallback(_debugCallback, IntPtr.Zero);
                     GL.Enable(EnableCap.DebugOutput);
                     GL.Enable(EnableCap.DebugOutputSynchronous);
@@ -182,26 +169,6 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             }
         }
 
-        private static int GetAttachmentSize(FramebufferAttachment attachment, FramebufferParameterName sizeParameter)
-        {
-            GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, attachment,
-                FramebufferParameterName.FramebufferAttachmentObjectType, out int type);
-
-            if (type == 0) return 0; // GL_NONE: querying a size would generate INVALID_OPERATION.
-            GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, attachment, sizeParameter, out int size);
-            return size;
-        }
-
-        internal static void ValidateConfiguration(OpenGLOptions request, OpenGLDeviceInformation actual)
-        {
-            if (actual.ContextVersion < request.RequestedVersion || actual.Profile != request.Profile ||
-                actual.DebugContext != request.DebugContext || actual.ForwardCompatible != request.ForwardCompatible ||
-                actual.DepthBits < request.DepthBits || actual.StencilBits < request.StencilBits ||
-                (request.SrgbCapable && !actual.SrgbCapable) ||
-                (request.Samples == 0 ? actual.Samples != 0 : actual.Samples < request.Samples))
-                throw new NotSupportedException($"OpenGL context does not satisfy the request {request}. Actual: {actual}.");
-        }
-
         internal static GraphicsDevice CreateGLDevice(IWindow window, OpenGLOptions options)
         {
             ArgumentNullException.ThrowIfNull(window);
@@ -215,7 +182,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             var previous = GLFW.GetCurrentContext();
             try
             {
-                var backend = new GLGraphicsDevice(glfwWindow, options);
+                GLGraphicsDevice backend = new(glfwWindow, options);
                 try { return new(backend); }
                 catch { ((IDisposable)backend).Dispose(); throw; }
             }
@@ -227,12 +194,21 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             }
         }
 
+        internal PresentationSurface CreateSurface(GraphicsDevice device, IWindow window)
+        {
+            ValidateAccess();
+            if (!ReferenceEquals(window, _window)) throw new NotSupportedException("Only the device's original window is supported.");
+            if (_surfaceCreated) throw new InvalidOperationException("This device already has a surface.");
+
+            PresentationSurface surface = new(device, new SurfaceBackend(this));
+            _surfaceCreated = true;
+            return surface;
+        }
+
         IBufferBackend IGraphicsDeviceBackend.CreateBuffer(BufferUsage usage, int byteSize, ReadOnlySpan<byte> data, BufferUpdateHint updateHint) =>
             GLBufferBackend.Create(this, usage, byteSize, data, updateHint);
-
         ITexture2DBackend IGraphicsDeviceBackend.CreateTexture2D(Texture2DDescription description, ReadOnlySpan<byte> data) =>
             GLTexture2DBackend.Create(this, description.Width, description.Height, description.Format, data);
-
         ISamplerBackend IGraphicsDeviceBackend.CreateSampler(SamplerDescription description) => new GLSamplerBackend(this, description);
 
         IShaderProgramBackend IGraphicsDeviceBackend.CreateShaderProgram(ShaderCode vertex, ShaderCode fragment)
@@ -258,36 +234,13 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             return new Pipeline(description, program, program.Resolve(description.BindingLayout));
         }
 
-        private void Present(PresentMode mode)
-        {
-            MakeCurrent();
-            int interval = mode == PresentMode.VSync ? 1 : 0;
-
-            if (_swapInterval != interval)
-            {
-                GLFW.SwapInterval(interval);
-                CheckWindowError("setting swap interval");
-                _swapInterval = interval;
-            }
-
-            GLFW.SwapBuffers(_window.Handle);
-            CheckWindowError("presentation");
-        }
-
-        void IGraphicsDeviceBackend.ValidateAccess() => ValidateAccess();
-        private void ValidateAccess()
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            _ = _window.Handle; // Managed thread/lifetime checks only.
-        }
         bool IGraphicsDeviceBackend.SupportsShaderFormat(ShaderCodeFormat format) => format == ShaderCodeFormat.Glsl;
 
-        void IRenderCommandBackend.BeginRenderPass(RenderPassDescription description, ITexture2DBackend? color,
-            ITexture2DBackend? depth, int width, int height)
+        void IRenderCommandBackend.BeginRenderPass(RenderPassDescription description, ITexture2DBackend? color, ITexture2DBackend? depth, int width, int height)
         {
             MakeCurrent();
             EndPass();
-            
+
             foreach (int slot in _textures.Keys.ToArray()) BindTexture(slot, 0);
             foreach (int slot in _samplers.Keys.ToArray()) BindSampler(slot, 0);
 
@@ -314,9 +267,9 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             }
 
             GL.Viewport(0, 0, width, height);
-            
+
             _renderState.PrepareClear();
-            
+
             ClearBufferMask mask = 0;
             if (description.ColorLoad == AttachmentLoadOperation.Clear)
             {
@@ -324,26 +277,23 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                 GL.ClearColor(c.X, c.Y, c.Z, c.W);
                 mask |= ClearBufferMask.ColorBufferBit;
             }
-            
+
             if (_passHasDepth && description.DepthLoad == AttachmentLoadOperation.Clear)
             {
                 GL.ClearDepth(description.ClearDepth);
                 mask |= ClearBufferMask.DepthBufferBit;
             }
-            
+
             if (mask != 0) GL.Clear(mask);
         }
 
-        private void EndPass()
-        {
-            int framebuffer = _passFramebuffer;
-            _passFramebuffer = 0;
-            _passHasDepth = false;
-            try { GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0); }
-            finally { if (framebuffer != 0) GL.DeleteFramebuffer(framebuffer); }
-        }
         void IRenderCommandBackend.EndRenderPass() => EndPass();
-        void IRenderCommandBackend.AbortSubmission() { MakeCurrent(); EndPass(); }
+
+        void IRenderCommandBackend.AbortSubmission()
+        {
+            MakeCurrent();
+            EndPass();
+        }
 
         void IRenderCommandBackend.Clear(float red, float green, float blue, float alpha)
         {
@@ -368,24 +318,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             BindSampler(slot, sampler is null ? 0 : ((GLSamplerBackend)sampler).Handle);
         }
 
-        private void BindSampler(int slot, int handle)
-        {
-            if (_samplers.GetValueOrDefault(slot) == handle) return;
-            GL.BindSampler(slot, handle);
-            if (handle == 0) _samplers.Remove(slot);
-            else _samplers[slot] = handle;
-        }
-
-        internal void DeleteSampler(int handle)
-        {
-            MakeCurrent();
-            foreach (int slot in _samplers.Where(pair => pair.Value == handle).Select(pair => pair.Key).ToArray())
-                BindSampler(slot, 0);
-            GL.DeleteSampler(handle);
-        }
-
-        void IRenderCommandBackend.DrawIndexed(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices,
-            IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat)
+        void IRenderCommandBackend.DrawIndexed(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices, IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat)
         {
             var pipeline = (Pipeline)pipelineBackend;
             if (pipeline.Description.DepthState.TestEnabled && !_passHasDepth)
@@ -439,27 +372,37 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                 (nint)checked((long)indexOffset * (shortIndices ? 2 : 4)));
         }
 
-        private static PrimitiveType GetTopology(PrimitiveTopology topology) => topology switch
+        void IGraphicsDeviceBackend.WaitIdle()
         {
-            PrimitiveTopology.Triangles => PrimitiveType.Triangles,
-            PrimitiveTopology.TriangleStrip => PrimitiveType.TriangleStrip,
-            PrimitiveTopology.Lines => PrimitiveType.Lines,
-            PrimitiveTopology.LineStrip => PrimitiveType.LineStrip,
-            PrimitiveTopology.Points => PrimitiveType.Points,
-            _ => throw new ArgumentOutOfRangeException(nameof(topology))
-        };
+            MakeCurrent();
+            GL.Finish();
+        }
 
-        private void BindTexture(int slot, int handle)
+        void IDisposable.Dispose()
         {
-            if (_textures.GetValueOrDefault(slot) == handle) return;
-            if (_activeTexture != slot)
+            if (_isDisposed) return;
+            MakeCurrent();
+
+            List<Exception> errors = [];
+            try
             {
-                GL.ActiveTexture(TextureUnit.Texture0 + slot);
-                _activeTexture = slot;
+                try { GL.Finish(); } catch (Exception error) { errors.Add(error); }
+                try { EndPass(); } catch (Exception error) { errors.Add(error); }
+                try { DetachDebugOutput(); } catch (Exception error) { errors.Add(error); }
+                try { GL.DeleteVertexArray(_vertexArray); } catch (Exception error) { errors.Add(error); }
             }
-            GL.BindTexture(TextureTarget.Texture2D, handle);
-            if (handle == 0) _textures.Remove(slot);
-            else _textures[slot] = handle;
+            finally
+            {
+                _isDisposed = true;
+                _ownedWindows.Remove(_window);
+                _textures.Clear();
+                _samplers.Clear();
+                _enabledAttributes.Clear();
+                _layout = null;
+                _vertices = _indices = null;
+            }
+
+            if (errors.Count != 0) throw new AggregateException(errors);
         }
 
         internal void UseProgram(int handle)
@@ -479,7 +422,11 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         internal void DeleteBuffer(GLBufferBackend buffer)
         {
             MakeCurrent();
-            if (_vertices == buffer) { _vertices = null; _layout = null; }
+            if (_vertices == buffer)
+            {
+                _vertices = null;
+                _layout = null;
+            }
             if (_indices == buffer) _indices = null;
             if (_copyWriteBuffer == buffer.Handle) _copyWriteBuffer = 0;
             GL.DeleteBuffer(buffer.Handle);
@@ -493,6 +440,14 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             GL.DeleteTexture(handle);
         }
 
+        internal void DeleteSampler(int handle)
+        {
+            MakeCurrent();
+            foreach (int slot in _samplers.Where(pair => pair.Value == handle).Select(pair => pair.Key).ToArray())
+                BindSampler(slot, 0);
+            GL.DeleteSampler(handle);
+        }
+
         internal void DeleteProgram(int handle)
         {
             MakeCurrent();
@@ -500,6 +455,113 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             GL.DeleteProgram(handle);
         }
 
+        internal void MakeCurrent()
+        {
+            ValidateAccess();
+            GLFW.MakeContextCurrent(_window.Handle);
+            CheckWindowError("context activation");
+        }
+
+        void IGraphicsDeviceBackend.ValidateAccess() => ValidateAccess();
+
+        private void ValidateAccess()
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            _ = _window.Handle; // Managed thread/lifetime checks only.
+        }
+
+        internal static void ValidateConfiguration(OpenGLOptions request, OpenGLDeviceInformation actual)
+        {
+            if (actual.ContextVersion < request.RequestedVersion || actual.Profile != request.Profile ||
+                actual.DebugContext != request.DebugContext || actual.ForwardCompatible != request.ForwardCompatible ||
+                actual.DepthBits < request.DepthBits || actual.StencilBits < request.StencilBits ||
+                (request.SrgbCapable && !actual.SrgbCapable) ||
+                (request.Samples == 0 ? actual.Samples != 0 : actual.Samples < request.Samples))
+                throw new NotSupportedException($"OpenGL context does not satisfy the request {request}. Actual: {actual}.");
+        }
+
+        internal static void CheckError(string operation)
+        {
+            var error = GL.GetError();
+            if (error == ErrorCode.NoError) return;
+            List<ErrorCode> errors = [error];
+            while ((error = GL.GetError()) != ErrorCode.NoError) errors.Add(error);
+            throw new InvalidOperationException($"OpenGL {operation} failed: {string.Join(", ", errors)}.");
+        }
+
+        private static unsafe void CheckWindowError(string operation)
+        {
+            byte* description = null;
+            int code = GLFW.GetError(&description);
+            if (code != 0)
+                throw new InvalidOperationException($"GLFW {operation} failed (0x{code:X}): {System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)description)}");
+        }
+
+        private void Present(PresentMode mode)
+        {
+            MakeCurrent();
+            int interval = mode == PresentMode.VSync ? 1 : 0;
+
+            if (_swapInterval != interval)
+            {
+                GLFW.SwapInterval(interval);
+                CheckWindowError("setting swap interval");
+                _swapInterval = interval;
+            }
+
+            GLFW.SwapBuffers(_window.Handle);
+            CheckWindowError("presentation");
+        }
+
+        private void EndPass()
+        {
+            int framebuffer = _passFramebuffer;
+            _passFramebuffer = 0;
+            _passHasDepth = false;
+            try { GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0); }
+            finally { if (framebuffer != 0) GL.DeleteFramebuffer(framebuffer); }
+        }
+
+        private void BindTexture(int slot, int handle)
+        {
+            if (_textures.GetValueOrDefault(slot) == handle) return;
+            if (_activeTexture != slot)
+            {
+                GL.ActiveTexture(TextureUnit.Texture0 + slot);
+                _activeTexture = slot;
+            }
+            GL.BindTexture(TextureTarget.Texture2D, handle);
+            if (handle == 0) _textures.Remove(slot);
+            else _textures[slot] = handle;
+        }
+
+        private void BindSampler(int slot, int handle)
+        {
+            if (_samplers.GetValueOrDefault(slot) == handle) return;
+            GL.BindSampler(slot, handle);
+            if (handle == 0) _samplers.Remove(slot);
+            else _samplers[slot] = handle;
+        }
+
+        private static int GetAttachmentSize(FramebufferAttachment attachment, FramebufferParameterName sizeParameter)
+        {
+            GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, attachment,
+                FramebufferParameterName.FramebufferAttachmentObjectType, out int type);
+
+            if (type == 0) return 0; // GL_NONE: querying a size would generate INVALID_OPERATION.
+            GL.GetFramebufferAttachmentParameter(FramebufferTarget.Framebuffer, attachment, sizeParameter, out int size);
+            return size;
+        }
+
+        private static PrimitiveType GetTopology(PrimitiveTopology topology) => topology switch
+        {
+            PrimitiveTopology.Triangles => PrimitiveType.Triangles,
+            PrimitiveTopology.TriangleStrip => PrimitiveType.TriangleStrip,
+            PrimitiveTopology.Lines => PrimitiveType.Lines,
+            PrimitiveTopology.LineStrip => PrimitiveType.LineStrip,
+            PrimitiveTopology.Points => PrimitiveType.Points,
+            _ => throw new ArgumentOutOfRangeException(nameof(topology))
+        };
         private static VertexAttribPointerType GetAttributeType(VertexFormat format) => format switch
         {
             >= VertexFormat.F16 and <= VertexFormat.F16x4 => VertexAttribPointerType.HalfFloat,
@@ -527,30 +589,6 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             _ => throw new NotSupportedException($"Unsupported vertex format: {format}.")
         };
 
-        internal void MakeCurrent()
-        {
-            ValidateAccess();
-            GLFW.MakeContextCurrent(_window.Handle);
-            CheckWindowError("context activation");
-        }
-
-        private static unsafe void CheckWindowError(string operation)
-        {
-            byte* description = null;
-            int code = GLFW.GetError(&description);
-            if (code != 0)
-                throw new InvalidOperationException($"GLFW {operation} failed (0x{code:X}): {System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)description)}");
-        }
-
-        internal static void CheckError(string operation)
-        {
-            var error = GL.GetError();
-            if (error == ErrorCode.NoError) return;
-            List<ErrorCode> errors = [error];
-            while ((error = GL.GetError()) != ErrorCode.NoError) errors.Add(error);
-            throw new InvalidOperationException($"OpenGL {operation} failed: {string.Join(", ", errors)}.");
-        }
-
         private void DetachDebugOutput()
         {
             if (_debugCallback is null) return;
@@ -558,39 +596,6 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             GL.DebugMessageCallback(null!, IntPtr.Zero);
             GC.KeepAlive(_debugCallback);
             _debugCallback = null;
-        }
-
-        void IGraphicsDeviceBackend.WaitIdle()
-        {
-            MakeCurrent();
-            GL.Finish();
-        }
-
-        void IDisposable.Dispose()
-        {
-            if (_disposed) return;
-            MakeCurrent();
-
-            List<Exception> errors = [];
-            try
-            {
-                try { GL.Finish(); } catch (Exception error) { errors.Add(error); }
-                try { EndPass(); } catch (Exception error) { errors.Add(error); }
-                try { DetachDebugOutput(); } catch (Exception error) { errors.Add(error); }
-                try { GL.DeleteVertexArray(_vertexArray); } catch (Exception error) { errors.Add(error); }
-            }
-            finally
-            {
-                _disposed = true;
-                _ownedWindows.Remove(_window);
-                _textures.Clear();
-                _samplers.Clear();
-                _enabledAttributes.Clear();
-                _layout = null;
-                _vertices = _indices = null;
-            }
-
-            if (errors.Count != 0) throw new AggregateException(errors);
         }
     }
 }

@@ -18,7 +18,7 @@ namespace MBG.Graphics.Resources.Textures
         public TextureFormat Format => _backend.Format;
         public TextureUsage Usage { get; }
 
-        internal readonly ITexture2DBackend _backend;
+        private readonly ITexture2DBackend _backend;
 
         internal Texture2D(GraphicsDevice device, ITexture2DBackend backend, TextureUsage usage) : base(device, backend)
         {

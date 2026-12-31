@@ -13,13 +13,13 @@ namespace MBG.Graphics.Pipelines
 
     [Flags]
     public enum ColorWriteMask { None = 0, Red = 1, Green = 2, Blue = 4, Alpha = 8, All = 15 }
-    
+
     public enum CompareOperation { Never, Less, Equal, LessOrEqual, Greater, NotEqual, GreaterOrEqual, Always }
-    
+
     public enum CullMode { None, Front, Back }
-    
+
     public enum FrontFace { CounterClockwise, Clockwise }
-    
+
     public enum PrimitiveTopology { Triangles, TriangleStrip, Lines, LineStrip, Points }
 
     public sealed record BlendState
@@ -49,6 +49,7 @@ namespace MBG.Graphics.Pipelines
                 throw new ArgumentOutOfRangeException(nameof(BlendState));
         }
     }
+
     public sealed record DepthState
     {
         public static DepthState Disabled { get; } = new();
@@ -66,6 +67,7 @@ namespace MBG.Graphics.Pipelines
             if (WriteEnabled && !TestEnabled) throw new ArgumentException("Depth writes require depth testing; use Always for unconditional writes.");
         }
     }
+
     public sealed record RasterizerState
     {
         public static RasterizerState CullNone { get; } = new();

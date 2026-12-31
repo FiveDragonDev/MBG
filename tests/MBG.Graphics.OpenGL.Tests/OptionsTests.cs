@@ -16,14 +16,14 @@ namespace MBG.Graphics.OpenGL.Tests
             };
 
             GLGraphicsDevice.ValidateConfiguration(request, actual);
-            
+
             Assert.Throws<NotSupportedException>(() => GLGraphicsDevice.ValidateConfiguration(request, actual with { ContextVersion = new(3, 3) }));
             Assert.Throws<NotSupportedException>(() => GLGraphicsDevice.ValidateConfiguration(request, actual with { Profile = OpenGLProfile.Compatibility }));
             Assert.Throws<NotSupportedException>(() => GLGraphicsDevice.ValidateConfiguration(request, actual with { DepthBits = 16 }));
             Assert.Throws<NotSupportedException>(() => GLGraphicsDevice.ValidateConfiguration(request with { DebugContext = true }, actual));
             Assert.Throws<NotSupportedException>(() => GLGraphicsDevice.ValidateConfiguration(request with { SrgbCapable = true }, actual));
             Assert.Throws<NotSupportedException>(() => GLGraphicsDevice.ValidateConfiguration(request with { Samples = 4 }, actual));
-            
+
             GLGraphicsDevice.ValidateConfiguration(request with { Samples = 4 }, actual with { Samples = 8 });
         }
 
@@ -35,7 +35,7 @@ namespace MBG.Graphics.OpenGL.Tests
 
             Assert.Equal(new Version(3, 3), defaults.Options.RequestedVersion);
             Assert.False(defaults.Options.DebugContext);
-            
+
             Assert.Equal(4, custom.Options.Samples);
             Assert.Equal(new Version(4, 6), custom.Options.RequestedVersion);
         }

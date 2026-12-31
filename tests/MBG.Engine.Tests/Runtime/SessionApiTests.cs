@@ -33,6 +33,21 @@ namespace MBG.Engine.Tests.Runtime
             public override int GetHashCode() => 0;
         }
 
+        private sealed class CountingSource : ITimeSource
+        {
+            public int Reads;
+            public bool Fail;
+            public TimeSpan Elapsed
+            {
+                get
+                {
+                    Reads++;
+                    if (Fail) throw new IOException();
+                    return TimeSpan.FromSeconds(Reads * 0.75);
+                }
+            }
+        }
+
         [Theory]
         [InlineData(0, 0)]
         [InlineData(0.25, 0)]
@@ -85,21 +100,6 @@ namespace MBG.Engine.Tests.Runtime
             Assert.Equal(3UL, resumed.SimulationTime.Tick);
             Assert.Equal(Fixed64.FromTimeSpan(TimeSpan.FromSeconds(0.75)), resumed.InterpolationAlpha);
             Assert.Equal(Fixed64.Half, failed.InterpolationAlpha); // captured value stays immutable
-        }
-
-        private sealed class CountingSource : ITimeSource
-        {
-            public int Reads;
-            public bool Fail;
-            public TimeSpan Elapsed
-            {
-                get
-                {
-                    Reads++;
-                    if (Fail) throw new IOException();
-                    return TimeSpan.FromSeconds(Reads * 0.75);
-                }
-            }
         }
 
         [Fact]

@@ -1,5 +1,5 @@
-using System.Runtime.CompilerServices;
 using MBG.Engine.Ecs.Storage;
+using System.Runtime.CompilerServices;
 
 namespace MBG.Engine.Ecs.Components
 {
@@ -39,10 +39,10 @@ namespace MBG.Engine.Ecs.Components
             _types.EnsureCapacity(id);
 
             TypeInfo<T> info = new(id);
-            
+
             _byType.Add(typeof(T), info);
             _types.Add(info);
-            
+
             return id;
         }
 

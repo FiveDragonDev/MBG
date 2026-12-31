@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 
-namespace MBG.Core.Mathematics
+namespace MBG.Core.Mathematics.Batch
 {
     // Callers validate lengths and overlap before entering these raw Q16.16 kernels.
     internal static class Fixed32BatchKernel

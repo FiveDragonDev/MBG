@@ -47,7 +47,7 @@ namespace MBG.Engine.Tests.Runtime
             Int128 raw = ((Int128)long.MaxValue - long.MinValue) * Fixed64.OneRaw / TimeSpan.TicksPerSecond;
             var remainder = Fixed64.FromRaw((long)(raw % rate.DeltaTime.Raw));
             Assert.Equal(remainder / rate.DeltaTime, clock.GetSnapshot().InterpolationAlpha);
-            
+
             for (int i = 0; i < 3; i++) Assert.True(clock.TryStep(out _));
 
             Assert.False(clock.TryStep(out _));
@@ -73,10 +73,10 @@ namespace MBG.Engine.Tests.Runtime
         {
             ManualTimeSource source = new();
             SimulationClock clock = new(new TickRate(2), source);
-            
+
             source.Elapsed = TimeSpan.FromSeconds(2_000_000_000.25);
             Assert.Throws<OverflowException>(() => clock.Advance());
-            
+
             Assert.Equal(Fixed64.Zero, clock.GetSnapshot().InterpolationAlpha);
             Assert.False(clock.TryStep(out _));
             Assert.Equal(2, clock.AdvanceClamped(2));
@@ -95,11 +95,11 @@ namespace MBG.Engine.Tests.Runtime
             Assert.True(clock.TryStep(out _));
             Assert.True(clock.TryStep(out _));
             Assert.False(clock.TryStep(out _));
-            
+
             source.Advance(TimeSpan.FromSeconds(0.25));
             Assert.Equal(1, clock.Advance());
             Assert.True(clock.TryStep(out var context));
-            
+
             Assert.Equal(3UL, context.Tick);
             Assert.Equal(Fixed64.Zero, clock.GetSnapshot().InterpolationAlpha);
         }
@@ -113,7 +113,7 @@ namespace MBG.Engine.Tests.Runtime
             Assert.Equal(1, clock.Advance());
 
             Assert.True(clock.TryStep(out _));
-            
+
             foreach (double seconds in new[] { 0.5, 0, 0.25, 0.75 })
             {
                 source.Elapsed = TimeSpan.FromSeconds(seconds);
@@ -122,10 +122,10 @@ namespace MBG.Engine.Tests.Runtime
                 Assert.Equal(Fixed64.Half, clock.GetSnapshot().InterpolationAlpha);
             }
             source.Elapsed = TimeSpan.FromSeconds(1);
-            
+
             Assert.Equal(1, clock.Advance());
             Assert.True(clock.TryStep(out var context));
-            
+
             Assert.Equal(Fixed64.One, context.Elapsed);
             Assert.Equal(Fixed64.Zero, clock.GetSnapshot().InterpolationAlpha);
         }
@@ -135,7 +135,7 @@ namespace MBG.Engine.Tests.Runtime
         [InlineData(4294967296UL)]
         public void ElapsedSupportsLargeTickCounts(ulong tick)
         {
-            var context = new TickTime(tick, Fixed64.FromRaw(Fixed64.OneRaw / 4));
+            TickTime context = new(tick, Fixed64.FromRaw(Fixed64.OneRaw / 4));
             Assert.Equal(Fixed64.FromInt64((long)(tick / 4)), context.Elapsed);
         }
 
@@ -146,7 +146,7 @@ namespace MBG.Engine.Tests.Runtime
 
             var error = Assert.Throws<OverflowException>(() => new TickTime(1UL << 31, Fixed64.One));
             Assert.Contains("TickTime.Elapsed", error.Message);
-            
+
             Assert.Throws<OverflowException>(() => new TickTime(ulong.MaxValue, Fixed64.MaxValue));
             Assert.Throws<OverflowException>(() => new TickTime(ulong.MaxValue, Fixed64.MinValue));
         }

@@ -17,21 +17,35 @@ namespace MBG.Engine.Tests.Runtime
         {
             public Initialization? OnInitialize;
             public Action? OnTick, OnFrame, OnDispose;
+
             public void Initialize(in SystemInitializationContext context)
             {
                 log.Add("init " + name);
                 OnInitialize?.Invoke(in context);
             }
-            public void Tick(in TickSystemContext context) { log.Add("tick " + name); OnTick?.Invoke(); }
-            public void Frame(in FrameSystemContext context) { log.Add("frame " + name); OnFrame?.Invoke(); }
-            public void Dispose() { log.Add("dispose " + name); OnDispose?.Invoke(); }
+            public void Tick(in TickSystemContext context)
+            {
+                log.Add("tick " + name);
+                OnTick?.Invoke();
+            }
+            public void Frame(in FrameSystemContext context)
+            {
+                log.Add("frame " + name);
+                OnFrame?.Invoke();
+            }
+            public void Dispose()
+            {
+                log.Add("dispose " + name);
+                OnDispose?.Invoke();
+            }
+
             // Identity, not user-defined equality, determines registration and ownership.
             public override bool Equals(object? obj) => obj is Probe;
             public override int GetHashCode() => 0;
         }
 
-        private static SimulationHost Host(SequentialScheduler scheduler, World? world = null, ManualTimeSource? source = null)
-            => new(world ?? new(), new(), TickRate.Default, source ?? new(), scheduler);
+        private static SimulationHost Host(SequentialScheduler scheduler, World? world = null, ManualTimeSource? source = null) =>
+            new(world ?? new(), new(), TickRate.Default, source ?? new(), scheduler);
 
         [Fact]
         public void FirstFrameInitializesAllWithoutTicksAndDualPhaseInstanceIsOwnedOnce()
@@ -63,8 +77,8 @@ namespace MBG.Engine.Tests.Runtime
             World world = new();
             var entity = world.Create();
             world.Add(entity, new Value());
-            var original = new ArithmeticException("initialize");
-            var cleanup = new IOException("cleanup");
+            ArithmeticException original = new("initialize");
+            IOException cleanup = new("cleanup");
             bool partial = false;
             Probe a = new("a", log), b = new("b", log), c = new("c", log), d = new("d", log);
             c.OnInitialize = (in SystemInitializationContext context) =>
@@ -99,7 +113,7 @@ namespace MBG.Engine.Tests.Runtime
         public void OriginalInitializationExceptionIsPreservedWithoutCleanupErrors()
         {
             Probe system = new("a", []);
-            var original = new ArithmeticException();
+            ArithmeticException original = new();
             system.OnInitialize = (in SystemInitializationContext _) => throw original;
             SequentialScheduler scheduler = new();
             scheduler.AddTickSystem(system);
@@ -115,8 +129,8 @@ namespace MBG.Engine.Tests.Runtime
         {
             List<string> log = [];
             Probe a = new("a", log), b = new("b", log);
-            var first = new IOException();
-            var second = new ArithmeticException();
+            IOException first = new();
+            ArithmeticException second = new();
             a.OnDispose = () => throw second;
             b.OnDispose = () => throw first;
             SequentialScheduler scheduler = new();

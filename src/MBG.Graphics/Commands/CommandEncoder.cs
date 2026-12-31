@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
 using MBG.Graphics.Rendering;
@@ -7,25 +5,24 @@ using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Textures;
 using MBG.Graphics.Resources.Vertices;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace MBG.Graphics.Commands
 {
     public sealed class CommandEncoder : IDisposable
     {
+        private readonly GraphicsDevice _device;
+
         private CommandStorage? _storage = new();
         private readonly Dictionary<ResourceLifetime, int> _resources = [];
         private readonly HashSet<int> _textureSlots = [];
-
-        private readonly GraphicsDevice _device;
-
-        private bool _inPass, _finished;
+        private bool _isInPass, _isFinished;
         private RenderPassDescription? _pass;
-
         private VertexLayout? _layout;
         private PipelineLayout? _bindings;
         private int _pipeline = -1, _vertices = -1, _indices = -1;
         private int _vertexSize, _indexCount;
-
         private IndexFormat _indexFormat;
 
         internal CommandEncoder(GraphicsDevice device)
@@ -34,15 +31,14 @@ namespace MBG.Graphics.Commands
             device.RegisterWork(this);
         }
 
-        public void BeginRenderPass(PresentationTarget target)
-            => BeginRenderPass(new RenderPassDescription(target));
+        public void BeginRenderPass(PresentationTarget target) => BeginRenderPass(new RenderPassDescription(target));
 
         public void BeginRenderPass(RenderPassDescription description)
         {
             EnsureRecording();
             ArgumentNullException.ThrowIfNull(description);
 
-            if (_inPass) throw new InvalidOperationException("Nested render passes are forbidden.");
+            if (_isInPass) throw new InvalidOperationException("Nested render passes are forbidden.");
             if (!Enum.IsDefined(description.ColorLoad) || !Enum.IsDefined(description.ColorStore) ||
                 !Enum.IsDefined(description.DepthLoad) || !Enum.IsDefined(description.DepthStore) ||
                 !float.IsFinite(description.ClearDepth) || description.ClearDepth is < 0 or > 1)
@@ -80,7 +76,7 @@ namespace MBG.Graphics.Commands
             _textureSlots.Clear();
             _bindings = null;
             _pipeline = _vertices = _indices = -1;
-            _inPass = true;
+            _isInPass = true;
 
             void ValidateAttachment(Texture2D texture, bool isDepth)
             {
@@ -144,7 +140,7 @@ namespace MBG.Graphics.Commands
 
             if (texture is not null) _textureSlots.EnsureCapacity(_textureSlots.Count + 1);
             _storage!.Add(new(CommandKind.Texture) { Texture = new(slot, resource) });
-            
+
             if (texture is null) _textureSlots.Remove(slot);
             else _textureSlots.Add(slot);
         }
@@ -155,13 +151,6 @@ namespace MBG.Graphics.Commands
             ValidateSlot(slot);
             int resource = sampler is null ? -1 : Track(sampler);
             _storage!.Add(new(CommandKind.Sampler) { Texture = new(slot, resource) });
-        }
-
-        private void ValidateSlot(int slot)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(slot);
-            if (_device.Information is { } info && slot >= info.MaxTextureSlots)
-                throw new ArgumentOutOfRangeException(nameof(slot), "Slot exceeds the device limit.");
         }
 
         /// <summary>Copies data now and updates the resource at this point in the submitted stream.
@@ -242,22 +231,31 @@ namespace MBG.Graphics.Commands
         {
             EnsurePass();
             _storage!.Add(new(CommandKind.EndRenderPass));
-            _inPass = false;
+            _isInPass = false;
             _pass = null;
         }
 
         public CommandBuffer Finish()
         {
             EnsureRecording();
-            if (_inPass) throw new InvalidOperationException("End the render pass before finishing.");
-            var result = new CommandBuffer(_device, _storage!);
+            if (_isInPass) throw new InvalidOperationException("End the render pass before finishing.");
+            CommandBuffer result = new(_device, _storage!);
             Close();
             return result;
         }
 
+        public void Dispose()
+        {
+            if (_isFinished) return;
+            if (!_device.IsDisposed) _device.EnsureAvailable();
+            var storage = _storage!;
+            Close();
+            storage.Cancel();
+        }
+
         private void Close()
         {
-            _finished = true;
+            _isFinished = true;
             _storage = null;
             _resources.Clear();
             _textureSlots.Clear();
@@ -267,24 +265,23 @@ namespace MBG.Graphics.Commands
             _device.UnregisterWork(this);
         }
 
-        public void Dispose()
-        {
-            if (_finished) return;
-            if (!_device.IsDisposed) _device.EnsureAvailable();
-            var storage = _storage!;
-            Close();
-            storage.Cancel();
-        }
-
         private void EnsureRecording()
         {
             _device.EnsureAvailable();
-            if (_finished) throw new InvalidOperationException("The encoder is already finished.");
+            if (_isFinished) throw new InvalidOperationException("The encoder is already finished.");
         }
+
         private void EnsurePass()
         {
             EnsureRecording();
-            if (!_inPass) throw new InvalidOperationException("Begin a render pass first.");
+            if (!_isInPass) throw new InvalidOperationException("Begin a render pass first.");
+        }
+
+        private void ValidateSlot(int slot)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(slot);
+            if (_device.Information is { } info && slot >= info.MaxTextureSlots)
+                throw new ArgumentOutOfRangeException(nameof(slot), "Slot exceeds the device limit.");
         }
 
         private int Track(GraphicsResource resource)

@@ -1,7 +1,6 @@
-﻿using MBG.Core.Mathematics.Vectors;
+﻿using MBG.Core.Mathematics.Normalized;
+using MBG.Core.Mathematics.Vectors;
 using System.Runtime.CompilerServices;
-
-using MBG.Core.Mathematics.Normalized;
 
 namespace MBG.Core.Mathematics.FixedPoint
 {

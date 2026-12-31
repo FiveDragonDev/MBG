@@ -1,6 +1,6 @@
-using System.Runtime.InteropServices;
 using MBG.Engine.Ecs.Components;
 using MBG.Engine.Ecs.Entities;
+using System.Runtime.InteropServices;
 
 namespace MBG.Engine.Ecs.Commands.Recording
 {
@@ -26,12 +26,12 @@ namespace MBG.Engine.Ecs.Commands.Recording
 
             id = checked(_commands.Count + 1);
             _commands.EnsureCapacity(id);
-            
+
             CreationCommand<T> command = new();
-            
+
             _ids.Add(typeof(T), id);
             _commands.Add(command);
-            
+
             return id;
         }
 

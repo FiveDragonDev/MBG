@@ -1,20 +1,18 @@
-﻿using System.Runtime.InteropServices;
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
-namespace MBG.Core.Mathematics
+namespace MBG.Core.Mathematics.Batch
 {
     internal static class BatchHelpers
     {
-        public static void Validate<T1, T2, T3>(ReadOnlySpan<T1> left, ReadOnlySpan<T2> right, Span<T3> destination)
-            where T1 : unmanaged where T2 : unmanaged where T3 : unmanaged
+        public static void Validate<T1, T2, T3>(ReadOnlySpan<T1> left, ReadOnlySpan<T2> right, Span<T3> destination) where T1 : unmanaged where T2 : unmanaged where T3 : unmanaged
         {
             if (left.Length != right.Length) throw new ArgumentException("Input lengths must match.", nameof(right));
             Validate(left, destination);
             Validate(right, destination);
         }
 
-        public static void Validate<T1, T2>(ReadOnlySpan<T1> source, Span<T2> destination)
-            where T1 : unmanaged where T2 : unmanaged
+        public static void Validate<T1, T2>(ReadOnlySpan<T1> source, Span<T2> destination) where T1 : unmanaged where T2 : unmanaged
         {
             if (destination.Length < source.Length) throw new ArgumentException("Destination is too short.", nameof(destination));
 

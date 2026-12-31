@@ -225,8 +225,7 @@ namespace MBG.Core.Geometry
             return enter <= exit;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static bool ClipSlab(Fixed32 origin, Fixed32 direction,
-                Fixed32 min, Fixed32 max, ref Fixed32 tMin, ref Fixed32 tMax)
+            static bool ClipSlab(Fixed32 origin, Fixed32 direction, Fixed32 min, Fixed32 max, ref Fixed32 tMin, ref Fixed32 tMax)
             {
                 if (direction.Raw == 0)
                     return origin >= min && origin <= max;

@@ -15,8 +15,7 @@ namespace MBG.Engine.Scheduling.Systems
         public CommandWriter Commands { get; }
         public DeferredEntityResolver CreatedEntities { get; }
 
-        public TickSystemContext(SystemWorld world, in TickTime time,
-            CommandWriter commands, DeferredEntityResolver createdEntities)
+        public TickSystemContext(SystemWorld world, in TickTime time, CommandWriter commands, DeferredEntityResolver createdEntities)
         {
             World = world;
             Time = time;
