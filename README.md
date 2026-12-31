@@ -17,6 +17,7 @@ dotnet run --project examples/MBG.Demo -c Release
 The demo opens an 800 × 600 GLFW window and renders a textured indexed quad with
 an animated vertex upload. It requires a desktop session and an OpenGL 3.3 driver.
 See [build requirements and checks](docs/getting-started.md) for details.
+See [test strategy and scenario coverage](docs/testing.md) for focused test runs.
 
 ## Documentation
 

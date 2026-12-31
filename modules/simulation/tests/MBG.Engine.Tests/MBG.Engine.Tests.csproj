@@ -11,5 +11,6 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <ProjectReference Include="..\..\src\MBG.Engine\MBG.Engine.csproj" />
+    <ProjectReference Include="..\..\src\MBG.Game\MBG.Game.csproj" />
   </ItemGroup>
 </Project>
