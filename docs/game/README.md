@@ -1,10 +1,23 @@
 # Motion and collisions
 
-[Documentation index](../README.md)
+[Documentation](../README.md) | [Simulation](../engine/README.md) | [Geometry](../core/geometry/README.md)
 
 `MBG.Game` supplies a minimal 2D motion model using `Vec2Fix32` components.
 Positions are in meters, velocities in meters per second, and accelerations in
 meters per second squared. Positive Y points up.
+
+## API map
+
+| Type / extension | Namespace | Purpose |
+| --- | --- | --- |
+| `Position` | `MBG.Game.Base.Components` | Mutable `Value: Vec2Fix32` position |
+| `Velocity` | `MBG.Game.Physics.Components` | Mutable `Value: Vec2Fix32` velocity |
+| `RigidbodyTag` | `MBG.Game.Physics.Components` | Presence-only gravity opt-in |
+| `BoxCollider`, `CircleCollider` | `MBG.Game.Physics.Components.Colliders` | Local shape and `ToWorld(position)` conversion |
+| `AddPhysics(gravity)` | `MBG.Game.Physics` | Register gravity, movement and collision systems |
+| `MovementSystem` | `MBG.Game.Base.Systems` | Integrate positions from velocities |
+| `GravitySystem`, `CollisionsResolverSystem` | `MBG.Game.Physics.Systems` | Apply acceleration and solve contacts |
+| `CollisionDetection` | `MBG.Game.Physics` | World-space box/circle `TryGetContact` overloads |
 
 ## Setup
 
@@ -161,7 +174,7 @@ Console.WriteLine(world.Read<Velocity>(ball).Value);
 
 Advance one interval per update when every tick must execute. Advancing ten seconds
 in one update would apply the host's default five-tick budget and discard excess
-whole ticks; see [workload limits](../engine/README.md#workload-limits).
+whole ticks; see [workload limits](../engine/timing.md#workload-limits).
 
 ## Contact resolution internals
 

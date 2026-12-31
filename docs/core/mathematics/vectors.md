@@ -47,34 +47,7 @@ Squared distances often suffice for comparisons. `Fixed64` also has a finite ran
 - `Lerp(a, b, Norm16)` uses widened integer weighted sums with exact endpoints,
   truncating the result toward zero. It handles the full component range.
 
-### Batch operations and SIMD
-
-`Vec2Fix32Batch` exposes `Add`, `Subtract`, `Scale`, `AddScaled`, and `Lerp` over
-`ReadOnlySpan<Vec2Fix32>` inputs and a `Span<Vec2Fix32>` destination, without allocations.
-Add/subtract use `Vector<int>` when hardware acceleration is available, preserving
-scalar wrapping semantics, with a scalar tail/fallback. Scale and AddScaled share
-an AVX2 Q16.16 multiplication kernel with `FixedBatch`. Lerp uses the scalar path.
-
-`GetLengths64(source, destination)` computes exact wide lengths, using AVX2 for
-the squared components and an integer square root for each result.
-`GetDistances64(left, right, destination)` uses scalar wide differences and integer
-square roots, including at extreme coordinates. Both write `Fixed64` results.
-
-`FixedBatch` (in `MBG.Core.Mathematics.FixedPoint`) provides batch Add/Subtract for
-`Fixed32` and `Fixed64`, plus Scale/AddScaled for `Fixed32`, with wrapping semantics.
-Batch implementations live together in `modules/foundation/src/MBG.Core/Mathematics/Batch`; public
-namespaces remain alongside their corresponding numeric types.
-
-Input lengths must match. The destination must be large enough; its extra elements
-are untouched. Exact in-place writes are supported. Shifted input/output overlaps
-are rejected before any writes. Reinterpreted in-place output requires equal element
-sizes (as with `Vec2Fix32` and `Fixed64`). The implementation uses the existing sequential
-8-byte vector layout, so contiguous ECS component spans can use the same API.
-
-```csharp
-Vec2Fix32Batch.Add(positions, displacements, positions);
-Vec2Fix32Batch.Lerp(previousPositions, currentPositions, frameTime.InterpolationWeight, renderedPositions);
-```
+### Scalar scaling
 
 Scalar multiplication (both orders) and vector/scalar division accept `Fixed32`,
 `Fixed64`, `int`, `uint`, `long`, `ulong`, `float`, and `double`.
@@ -102,6 +75,10 @@ Vec2Fix32 displacement = velocity * deltaTime; // (1.5, -3)
 - `MoveTowards` — step-limited movement toward a target; `ClampMagnitude` — length limiting. Negative limits are invalid.
 
 `FromSystemVector2` and `ToSystemVector2` convert to and from `System.Numerics.Vector2`, crossing the floating-point representation boundary.
+
+For arrays and component columns, use `Vec2Fix32Batch` in
+`MBG.Core.Mathematics.Batch`. See [batch operations](batch.md) for supported
+operations, in-place examples, overlap validation and SIMD implementation.
 
 ## Implementation details
 

@@ -1,4 +1,4 @@
-# MBG.Engine source layout
+# Engine internals
 
 [Engine](README.md) | [Documentation index](../README.md)
 
@@ -41,6 +41,34 @@ modules/simulation/src/MBG.Engine/
     Sources/                   Real-time and manual time sources
     Ticks/                     Fixed-step clock, TickTime and FrameTime values
 ```
+
+## Storage and migration
+
+World is the only coordinator of structural changes. Each archetype has an
+immutable canonical component signature. Chunks use fixed-capacity managed
+structure-of-arrays storage: one entity handle per occupied row and a typed array
+for each data component. Tags participate in signatures but have no columns;
+column lookup uses a separate type-ID mapping.
+
+Adding/removing a component prepares the destination archetype and chunk first,
+appends a row, copies common columns by type ID and writes any added value. If
+copying/initialization fails, the appended row is removed and the original entity
+location remains valid. Prepared metadata and empty chunks may remain cached.
+
+Commit updates the entity location, swap-removes the source row and fixes the
+location of the entity moved into that row. Commit performs no allocation or user
+callbacks. Migration preserves handles, generations and entity count. Destruction
+also returns the identity slot through the entity manager's generation/free-list
+mechanism. This is why component refs and row locations expire on structural change.
+
+## Execution coordination
+
+The host initializes systems before sampling time. The clock extracts whole
+steps and a fractional remainder; the scheduler invokes all tick callbacks before
+playing back per-registration command buffers. It publishes successful creation
+results for the following tick and clears each buffer after playback. Frames read
+the final World after the completed ticks. See [update sequence](README.md#update-sequence-and-visibility)
+and [clock state](timing.md#simulationclock-state-internals).
 
 ## Dependency boundaries
 

@@ -27,7 +27,7 @@ of each registration's independent command buffer, in registration order.
 Value writes are immediately visible to later tick systems. Structural commands
 are invisible until the end of that tick, then visible to the next tick and frame.
 After zero or more ticks Host invokes frame systems once with a `FrameSystemContext`.
-The host currently has no pause setting; see [clock behavior](README.md).
+The host currently has no pause setting; see [clock behavior](timing.md).
 
 World rejects structural operations and Playback during initialization and both system phases,
 including calls through separately captured World references. Query leases remain
@@ -63,7 +63,7 @@ fail the host: a later `Update()` may run again.
 | `DeferredEntityResolver` | Exposes the previous tick's creations during the next tick; expires when tick callbacks finish, including on failure |
 | Resolved `EntityHandle` | Can be retained; check `IsAlive` before using it |
 
-See [World access and queries](ecs.md#access-and-queries) for query contracts and
+See [World access and queries](queries.md) for query contracts and
 [session ownership](systems.md#session-ownership-and-lifecycle) for host and system lifetimes.
 
 ## Deferred creation across ticks

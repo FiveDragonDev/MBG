@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="{root}/modules/simulation/src/MBG.Game/MBG.Game.csproj" />
+    <ProjectReference Include="{root}/modules/graphics/src/MBG.Graphics.Backend.OpenGL/MBG.Graphics.Backend.OpenGL.csproj" />
+  </ItemGroup>
+</Project>

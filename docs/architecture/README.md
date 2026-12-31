@@ -1,30 +1,24 @@
 # Modules and dependencies
 
-[Documentation index](../README.md)
+[Documentation](../README.md) | [Build and run](../getting-started.md)
 
 ## Repository layout
 
-Production libraries live in `modules/<module>/src/<project>`, with their tests in
-`modules/<module>/tests/<project>`. Module directories group related assemblies;
-public namespaces retain the `MBG.*` project names.
+Each module groups production projects under `src/` and test projects under
+`tests/`. `MBG.slnx` includes the production, application, example and test projects.
 
-| Module / directory | Projects | Responsibility |
+| Module | Project | Responsibility |
 | --- | --- | --- |
-| [foundation](../../modules/foundation) | `MBG.Core`, `MBG.Core.Tests` | Shared numeric types and geometry |
-| [simulation](../../modules/simulation) | `MBG.Engine`, `MBG.Game`, `MBG.Engine.Tests` | ECS, scheduling, simulation timing and gameplay systems |
-| [platform](../../modules/platform) | `MBG.Platform` | Windowing contracts and GLFW implementation |
-| [graphics](../../modules/graphics) | `MBG.Graphics`, `MBG.Graphics.Backend.OpenGL`, `MBG.Graphics.Tests`, `MBG.Graphics.Backend.OpenGL.Tests` | Rendering frontend, OpenGL backend and their tests |
-| [apps](../../apps) | `MBG.App` | Application entry point |
-| [examples](../../examples) | `MBG.Demo` | Runnable rendering example |
+| `foundation` | `MBG.Core` | Numeric types, batch arithmetic and geometric queries |
+| `simulation` | `MBG.Engine` | Entity storage, queries, deferred commands and fixed-step scheduling |
+| `simulation` | `MBG.Game` | Position/velocity components, movement, gravity and contact resolution |
+| `platform` | `MBG.Platform` | Window lifecycle, events and GLFW access |
+| `graphics` | `MBG.Graphics` | Resource ownership, pipelines, command recording and presentation contracts |
+| `graphics` | `MBG.Graphics.Backend.OpenGL` | OpenGL context setup and native rendering |
 
-`MBG.slnx` includes all projects listed above. Documentation lives in `docs/`,
-organized by API area; repository maintenance scripts live in `scripts/`.
+Applications live in `apps/`; executable examples live in `examples/`.
 
-Simulation depends on foundation. The graphics frontend is independent of
-simulation and platform; its OpenGL backend depends on the frontend and platform.
-Applications and examples compose the libraries through project references.
-
-## Project references
+## Direct project references
 
 Arrows point from dependencies to their consumers:
 
@@ -60,69 +54,57 @@ flowchart TB
     OpenGL --> OpenGLTests & Demo
 ```
 
-All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled.
-`MBG.Platform` uses preview language syntax. Platform and the OpenGL backend enable
-unsafe code. Core, Engine, Game and Graphics declare no external package references.
-The diagram shows all direct project references, including test projects.
+The table lists actual `ProjectReference` entries, including references that are
+also reachable transitively. Paths are relative to the repository root.
 
-| Project | External packages |
+| Project | Direct references |
 | --- | --- |
-| `MBG.Core.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
-| `MBG.Engine.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
-| `MBG.Graphics.Tests`, `MBG.Graphics.Backend.OpenGL.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
-| `MBG.Platform` | `Hexa.NET.GLFW` 1.0.5 |
-| `MBG.Graphics.Backend.OpenGL` | `OpenTK.Graphics` 4.9.4 |
+| `MBG.Core` | None |
+| `MBG.Engine` | Core |
+| `MBG.Game` | Core, Engine |
+| `MBG.Platform` | None |
+| `MBG.Graphics` | None |
+| `MBG.Graphics.Backend.OpenGL` | Graphics, Platform |
+| `apps/MBG.App` | Core, Engine, Game |
+| `examples/MBG.Demo` | Core, Engine, Game, Graphics, Platform, Graphics.Backend.OpenGL |
+| `MBG.Core.Tests` | Core |
+| `MBG.Engine.Tests` | Engine |
+| `MBG.Graphics.Tests` | Graphics |
+| `MBG.Graphics.Backend.OpenGL.Tests` | Graphics.Backend.OpenGL |
 
-## Implementation layout
+Names without the prefix in the right column mean `MBG.<name>`.
 
-| Directory | Contents |
-| --- | --- |
-| [Core/Mathematics](../../modules/foundation/src/MBG.Core/Mathematics) | Numeric representations, operations, vectors |
-| [Core/Geometry](../../modules/foundation/src/MBG.Core/Geometry) | Primitives and internal `GeometryMath` |
-| [Engine/Timing](../../modules/simulation/src/MBG.Engine/Timing) | Time sources, accumulator, tick contexts |
-| [Engine/Runtime](../../modules/simulation/src/MBG.Engine/Runtime) | Host and execution settings |
-| [Engine/Scheduling](../../modules/simulation/src/MBG.Engine/Scheduling) | Scheduler and system interfaces |
-| [Engine/Ecs](../../modules/simulation/src/MBG.Engine/Ecs) | World, entity lifetimes, archetype storage, queries and commands |
-| [Motion and physics](../../modules/simulation/src/MBG.Game) | Components, batched integration and pairwise contact resolution |
-| [Graphics](../../modules/graphics/src/MBG.Graphics) | Resource ownership, pipeline descriptors and command recording |
-| [OpenGL backend](../../modules/graphics/src/MBG.Graphics.Backend.OpenGL) | Native resource allocation, context access and rendering |
-| [Platform/Windowing](../../modules/platform/src/MBG.Platform/Windowing) | Window interfaces, GLFW implementation and queued events |
+The graphics frontend has no dependency on simulation, windowing or native
+packages. The OpenGL adapter connects it to Platform. Core has no Engine
+dependency. Applications select the concrete backend at composition time.
 
-`MBG.Game` provides position and velocity components, gravity and movement systems,
-and an `AddPhysics` builder extension. See [motion and collisions](../game/README.md).
-`MBG.App` has an empty entry point. `MBG.Demo` renders a textured quad and drains
-window events without logging them; it does not parse command-line arguments. The repository contains
-Core, Engine, Graphics and OpenGL logic test projects in their respective modules.
+## External packages
 
-`MBG.Graphics` is independent of windowing and native graphics packages. Its device
-owns graphics resources and delegates rendering through public backend contracts. Pipelines
-are immutable resources with backend-owned implementations.
-`MBG.Platform` supplies window lifecycle/events and a borrowed native GLFW handle.
-Windows default to no client API. The OpenGL adapter configures GLFW hints during
-application setup, makes contexts current, loads bindings and presents frames internally.
-See [graphics backend contracts](graphics.md).
+| Consumer | Package | Version | Purpose |
+| --- | --- | --- | --- |
+| Platform | `Hexa.NET.GLFW` | 1.0.5 | GLFW windowing bindings and native integration |
+| OpenGL backend | `OpenTK.Graphics` | 4.9.4 | OpenGL bindings |
+| All four test projects | `Microsoft.NET.Test.Sdk` | 17.14.1 | Test discovery/execution |
+| All four test projects | `xunit` | 2.9.3 | Test framework |
+| All four test projects | `xunit.runner.visualstudio` | 3.1.1 | Test runner integration; private assets |
 
-## Execution chain
+Core, Engine, Game and Graphics have no external package references. The `.csproj`
+files are authoritative for restore inputs and package versions.
 
-```text
-SimulationHost.Update()
-+-- Initialize all owned systems once (if needed)
-+-- SimulationClock.AdvanceClamped(MaxTicksPerFrame)
-|   +-- ITimeSource.Elapsed
-|       +-- Calculate delta → Accumulator → Tick queue
-+-- while (TryStep(out ctx))
-|   +-- IScheduler.RunTick(ctx) [internal, session-bound World]
-|       +-- SequentialScheduler: tick systems in registration order
-|       +-- Playback per-registration command buffers in order
-+-- SimulationClock.GetSnapshot()
-+-- IScheduler.RunFrame(snapshot) [internal]
-```
+## Build and runtime requirements
 
-The host owns `SimulationClock` and exposes it as `IClock`, with `Current` and
-`GetSnapshot()` returning `TickTime` and `FrameTime` respectively. The builder
-assembles a sequential session with a running default source, or accepts an explicit
-source unchanged. It accepts an existing `World` or creates one, exposed as
-`host.World`. The scheduler owns system-phase restrictions, command cleanup and
-the playback barrier. See [source layout](../engine/structure.md) for ECS boundaries.
+- All projects target `net11.0`, with nullable reference analysis and implicit
+  usings enabled.
+- Platform enables preview C# syntax. Platform and the OpenGL backend allow unsafe
+  code for native integration.
+- Core, Engine and graphics contract/logic tests can run without opening a window.
+- Running GLFW/OpenGL requires compatible native GLFW binaries, a desktop session
+  and a driver satisfying the requested OpenGL configuration (3.3 or newer).
+  NuGet restore supplies managed dependencies; a graphics driver is an environment
+  requirement.
+- Window and graphics calls use the creating thread; GLFW may additionally require
+  the operating system's main thread.
 
-Details: [clock state](../engine/README.md), [system contracts](../engine/systems.md).
+Implementation details belong to [Engine internals](../engine/structure.md) and
+[graphics backend contracts](graphics.md). Runtime configuration is documented in
+[simulation](../engine/README.md) and [OpenGL](../graphics/opengl.md).

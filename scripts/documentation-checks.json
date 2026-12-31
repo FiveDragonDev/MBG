@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "root": "..",
+  "markdownPaths": ["README.md", "docs", "scripts/README.md"],
+  "timeoutSeconds": 120,
+  "files": [
+    { "path": "Example.csproj", "template": "scripts/documentation/Example.csproj.template" }
+  ],
+  "examples": [
+    {
+      "name": "Simulation / controlled session",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/engine/README.md", "heading": "Minimal controlled session" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"] }]
+    },
+    {
+      "name": "ECS / components",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/engine/ecs.md", "heading": "Complete example" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"], "outputContains": "False" }]
+    },
+    {
+      "name": "ECS / queries",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/engine/queries.md", "heading": "Complete example" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"] }]
+    },
+    {
+      "name": "ECS / deferred commands",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/engine/commands.md", "heading": "Complete standalone example" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"], "outputContains": "True" }]
+    },
+    {
+      "name": "Simulation / system callbacks",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/engine/ecs-systems.md", "heading": "Complete example" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"] }]
+    },
+    {
+      "name": "Mathematics / first calculation",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/core/README.md", "heading": "First calculation" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"] }]
+    },
+    {
+      "name": "Mathematics / batch arithmetic",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/core/mathematics/batch.md", "heading": "Complete example" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"] }]
+    },
+    {
+      "name": "Motion / controlled stepping",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/game/README.md", "heading": "Controlled stepping" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["run", "--project", "Example.csproj", "-c", "Release"] }]
+    },
+    {
+      "name": "Graphics / clear-only window (build)",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/graphics/README.md", "heading": "Complete example" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["build", "Example.csproj", "-c", "Release", "--nologo"] }]
+    },
+    {
+      "name": "Graphics / OpenGL configuration (build)",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/graphics/opengl.md", "heading": "Configure a context" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["build", "Example.csproj", "-c", "Release", "--nologo"] }]
+    },
+    {
+      "name": "Platform / window setup (build)",
+      "files": [{ "path": "Program.cs", "snippets": [{ "path": "docs/platform/README.md" }] }],
+      "steps": [{ "command": "dotnet", "arguments": ["build", "Example.csproj", "-c", "Release", "--nologo"] }]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Windows and events
 
-[Documentation index](../README.md) | [Rendering](../architecture/graphics.md)
+[Documentation](../README.md) | [Rendering](../graphics/README.md)
 
 `MBG.Platform.Windowing` defines `IWindowSystem`, `IWindow`, `WindowCreateInfo` and
 `WindowEvent`. `MBG.Platform.Windowing.GLFWBackend` implements them using GLFW.
@@ -56,6 +56,24 @@ visibility. `Close()` sets GLFW's close flag; it does not destroy the window.
 `IsOpen` reads that flag. Use `Dispose()` to release the native window.
 
 ## Event pumping and payloads
+
+Use `ProcessEvents` for a continuously updating loop and `WaitEvents` for an idle
+window. A typical per-window handler, after pumping through the window system:
+
+```csharp
+foreach (var e in window.PollEvents())
+{
+    switch (e.Type)
+    {
+        case WindowEventType.FramebufferResized:
+            Console.WriteLine($"Framebuffer: {e.Vec2}");
+            break;
+        case WindowEventType.CloseRequested:
+            window.Close();
+            break;
+    }
+}
+```
 
 `ProcessEvents()` polls native events without waiting. `WaitEvents()` blocks until
 native events are available. Both pump GLFW globally; `window.PollEvents()` only

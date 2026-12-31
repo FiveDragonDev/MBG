@@ -10,8 +10,12 @@ dual-phase object in both lists to receive both callbacks.
 
 ## Building a session
 
+This recipe assumes application-defined `MovementSystem`, `RenderSystem` and a
+`renderer` service; import `MBG.Engine.Runtime`. For a self-contained executable,
+use the [complete callback example](ecs-systems.md#complete-example).
+
 ```csharp
-using var game = SimulationHost.CreateBuilder()
+using var host = SimulationHost.CreateBuilder()
     .WithTickRate(50)
     .AddSystem(new MovementSystem())
     .AddSystem(new RenderSystem(renderer))
@@ -125,7 +129,13 @@ Use the builder's running default source, and invoke `host.Update()` from the
 application's frame loop. The application controls frame rate, inter-frame waits
 and loop termination. For controlled execution, use `ManualTimeSource`.
 
-See [clock documentation](README.md) for tick limits and timing precision.
+When composing windowing and simulation, pump and consume window events first,
+update simulation, then acquire and render a frame. Keep `host.Update()` outside
+the successful-acquisition branch if simulation should continue while no drawable
+is available. A blocking `WaitEvents()` also pauses loop execution; elapsed source
+time will be subject to the tick budget when updates resume.
+
+See [clock documentation](timing.md) for tick limits and timing precision.
 
 ## Interpolation between completed states
 

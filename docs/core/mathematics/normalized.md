@@ -49,10 +49,8 @@ var position = Vec2Fix32.Lerp(previousPosition, currentPosition, weight);
 var angle = Angle32.Lerp(previousAngle, currentAngle, weight);
 ```
 
-`Norm16` remains the compact weight format. A future `Norm32` should be introduced
-for measured precision needs (especially Q32.32 interpolation), rather than replacing
-16-bit storage solely to match CPU lane widths. UNORM16 and UNORM32 both have odd
-denominators and neither represents exactly one half.
+Use the Q32.32 alpha directly when a compact 16-bit weight would lose too much
+precision. Converting to Norm16 quantizes the weight to its 1/65535 grid.
 
 ## Arithmetic
 
