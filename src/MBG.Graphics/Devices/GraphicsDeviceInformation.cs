@@ -8,6 +8,8 @@ namespace MBG.Graphics.Devices
         Textures2D = 2,
         AlphaBlend = 4,
         DepthTest = 8,
+        Samplers = 16,
+        OrderedResourceUpdates = 32,
     }
 
     /// <summary>Snapshot of driver limits and features actually implemented by the backend.</summary>

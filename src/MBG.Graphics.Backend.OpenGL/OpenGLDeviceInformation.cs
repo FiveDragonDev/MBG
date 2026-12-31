@@ -17,7 +17,8 @@ namespace MBG.Graphics.Backend.OpenGL
         internal OpenGLDeviceInformation(Version contextVersion, string version, string glsl, string vendor,
             string renderer, int textureSize, int textureSlots, int attributes) :
             base("OpenGL", version, glsl, vendor, renderer, textureSize, textureSlots, attributes,
-                GraphicsFeatures.IndexedTriangles | GraphicsFeatures.Textures2D | GraphicsFeatures.AlphaBlend | GraphicsFeatures.DepthTest)
+                GraphicsFeatures.IndexedTriangles | GraphicsFeatures.Textures2D | GraphicsFeatures.AlphaBlend | GraphicsFeatures.DepthTest |
+                GraphicsFeatures.Samplers | GraphicsFeatures.OrderedResourceUpdates)
         {
             ContextVersion = contextVersion;
         }

@@ -45,6 +45,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
         private readonly HashSet<int> _enabledAttributes = [];
         private readonly Dictionary<int, int> _textures = [];
+        private readonly Dictionary<int, int> _samplers = [];
 
         private VertexLayout? _layout;
         private GLBufferBackend? _vertices, _indices;
@@ -188,12 +189,13 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             }
         }
 
-        IBufferBackend IGraphicsDeviceBackend.CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) =>
-            GLBufferBackend.Create(this, usage, data);
+        IBufferBackend IGraphicsDeviceBackend.CreateBuffer(BufferUsage usage, int byteSize, ReadOnlySpan<byte> data, BufferUpdateHint updateHint) =>
+            GLBufferBackend.Create(this, usage, byteSize, data, updateHint);
 
-        ITexture2DBackend IGraphicsDeviceBackend.CreateTexture2D(int width, int height, TextureFormat format,
-            ReadOnlySpan<byte> data, TextureFilter filter, TextureAddressMode addressMode) =>
-            GLTexture2DBackend.Create(this, width, height, format, data, filter, addressMode);
+        ITexture2DBackend IGraphicsDeviceBackend.CreateTexture2D(Texture2DDescription description, ReadOnlySpan<byte> data) =>
+            GLTexture2DBackend.Create(this, description.Width, description.Height, description.Format, data);
+
+        ISamplerBackend IGraphicsDeviceBackend.CreateSampler(SamplerDescription description) => new GLSamplerBackend(this, description);
 
         IShaderProgramBackend IGraphicsDeviceBackend.CreateShaderProgram(ShaderCode vertex, ShaderCode fragment)
         {
@@ -244,6 +246,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         {
             MakeCurrent();
             foreach (int slot in _textures.Keys.ToArray()) BindTexture(slot, 0);
+            foreach (int slot in _samplers.Keys.ToArray()) BindSampler(slot, 0);
             GL.Viewport(0, 0, width, height);
         }
         void IRenderCommandBackend.EndFrame() { }
@@ -263,6 +266,28 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             if ((uint)slot >= (uint)_maxTextureSlots)
                 throw new ArgumentOutOfRangeException(nameof(slot), "Texture slot exceeds the device limit.");
             BindTexture(slot, texture is null ? 0 : ((GLTexture2DBackend)texture).Handle);
+        }
+
+        void IRenderCommandBackend.SetSampler(int slot, ISamplerBackend? sampler)
+        {
+            if ((uint)slot >= (uint)_maxTextureSlots) throw new ArgumentOutOfRangeException(nameof(slot));
+            BindSampler(slot, sampler is null ? 0 : ((GLSamplerBackend)sampler).Handle);
+        }
+
+        private void BindSampler(int slot, int handle)
+        {
+            if (_samplers.GetValueOrDefault(slot) == handle) return;
+            GL.BindSampler(slot, handle);
+            if (handle == 0) _samplers.Remove(slot);
+            else _samplers[slot] = handle;
+        }
+
+        internal void DeleteSampler(int handle)
+        {
+            MakeCurrent();
+            foreach (int slot in _samplers.Where(pair => pair.Value == handle).Select(pair => pair.Key).ToArray())
+                BindSampler(slot, 0);
+            GL.DeleteSampler(handle);
         }
 
         void IRenderCommandBackend.DrawIndexed(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices,

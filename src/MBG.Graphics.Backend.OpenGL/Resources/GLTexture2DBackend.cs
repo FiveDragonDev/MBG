@@ -24,11 +24,11 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             Format = format;
         }
 
-        internal static GLTexture2DBackend Create(GLGraphicsDevice device, int width, int height, TextureFormat format, ReadOnlySpan<byte> data,
-            TextureFilter filter, TextureAddressMode addressMode)
+        internal static GLTexture2DBackend Create(GLGraphicsDevice device, int width, int height, TextureFormat format, ReadOnlySpan<byte> data)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+
             int byteSize = checked(width * height * format.GetSizeInBytes());
             if (!data.IsEmpty && data.Length != byteSize)
                 throw new ArgumentException("Data size must match the texture size.", nameof(data));
@@ -37,19 +37,9 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 throw new ArgumentException("Texture size exceeds the device limit.");
 
             var (storage, pixels) = GetFormat(format);
-            int sampling = filter switch
-            {
-                TextureFilter.Nearest => (int)TextureMinFilter.Nearest,
-                TextureFilter.Linear => (int)TextureMinFilter.Linear,
-                _ => throw new ArgumentOutOfRangeException(nameof(filter))
-            };
-            int wrap = addressMode switch
-            {
-                TextureAddressMode.Repeat => (int)TextureWrapMode.Repeat,
-                TextureAddressMode.ClampToEdge => (int)TextureWrapMode.ClampToEdge,
-                TextureAddressMode.MirroredRepeat => (int)TextureWrapMode.MirroredRepeat,
-                _ => throw new ArgumentOutOfRangeException(nameof(addressMode))
-            };
+
+            const int sampling = (int)TextureMinFilter.Linear;
+            const int wrap = (int)TextureWrapMode.Repeat;
 
             device.MakeCurrent();
             int previous = GL.GetInteger(GetPName.TextureBinding2D);
@@ -59,15 +49,18 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             {
                 GL.BindTexture(TextureTarget.Texture2D, handle);
                 GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
+
+                GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, 0);
                 GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, sampling);
                 GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, sampling);
+
                 GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, wrap);
                 GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, wrap);
-                if (data.IsEmpty)
-                    GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, PixelType.UnsignedByte, nint.Zero);
-                else
-                    GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, PixelType.UnsignedByte,
-                        ref MemoryMarshal.GetReference(data));
+
+                if (data.IsEmpty) GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, PixelType.UnsignedByte, nint.Zero);
+                else GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels,
+                    PixelType.UnsignedByte, ref MemoryMarshal.GetReference(data));
+
                 return new(device, handle, width, height, format);
             }
             catch
@@ -96,6 +89,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             _device.MakeCurrent();
             int previous = GL.GetInteger(GetPName.TextureBinding2D);
             int alignment = GL.GetInteger(GetPName.UnpackAlignment);
+
             try
             {
                 GL.BindTexture(TextureTarget.Texture2D, Handle);

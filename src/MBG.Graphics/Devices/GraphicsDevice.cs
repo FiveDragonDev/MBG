@@ -5,6 +5,9 @@ using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Textures;
+using Cleanup = MBG.Graphics.Resources.ResourceLifetime.Cleanup;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace MBG.Graphics.Devices
 {
@@ -30,28 +33,59 @@ namespace MBG.Graphics.Devices
             PresentationTarget = new(this);
         }
 
-        public Buffer<T> CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) where T : unmanaged
+        public Buffer<T> CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> initialData,
+            BufferUpdateHint updateHint = BufferUpdateHint.Static) where T : unmanaged
+        {
+            int byteSize = ValidateBuffer<T>(usage, initialData.Length, updateHint);
+            return new(this, _backend.CreateBuffer(usage, byteSize, MemoryMarshal.AsBytes(initialData), updateHint));
+        }
+
+        /// <summary>Allocates fixed capacity with undefined contents. Zero capacity is allowed.</summary>
+        public Buffer<T> CreateBuffer<T>(BufferUsage usage, int elementCount,
+            BufferUpdateHint updateHint = BufferUpdateHint.Static) where T : unmanaged
+        {
+            int byteSize = ValidateBuffer<T>(usage, elementCount, updateHint);
+            return new(this, _backend.CreateBuffer(usage, byteSize, default, updateHint));
+        }
+
+        private int ValidateBuffer<T>(BufferUsage usage, int elementCount, BufferUpdateHint updateHint) where T : unmanaged
         {
             EnsureAvailable();
+            ArgumentOutOfRangeException.ThrowIfNegative(elementCount);
             if (!Enum.IsDefined(usage)) throw new ArgumentOutOfRangeException(nameof(usage));
+            if (!Enum.IsDefined(updateHint)) throw new ArgumentOutOfRangeException(nameof(updateHint));
 
-            return new(this, _backend.CreateBuffer(usage, data));
+            return checked(elementCount * Unsafe.SizeOf<T>());
+        }
+
+        public Sampler CreateSampler(SamplerDescription? description = null)
+        {
+            EnsureAvailable();
+            description ??= new();
+            description.Validate();
+            return new(this, _backend.CreateSampler(description), description);
         }
 
         /// <summary>Creates a single-level texture from tightly packed rows. Empty data allocates uninitialized storage.</summary>
-        public Texture2D CreateTexture2D(int width, int height, TextureFormat format, ReadOnlySpan<byte> data = default,
-            TextureFilter filter = TextureFilter.Linear, TextureAddressMode addressMode = TextureAddressMode.Repeat)
+        public Texture2D CreateTexture2D(int width, int height, TextureFormat format, ReadOnlySpan<byte> data = default) =>
+            CreateTexture2D(new(width, height, format), data);
+
+        public Texture2D CreateTexture2D(Texture2DDescription description, ReadOnlySpan<byte> data = default)
         {
             EnsureAvailable();
+            ArgumentNullException.ThrowIfNull(description);
+
+            var (width, height, format) = description;
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-            if (!Enum.IsDefined(filter)) throw new ArgumentOutOfRangeException(nameof(filter));
-            if (!Enum.IsDefined(addressMode)) throw new ArgumentOutOfRangeException(nameof(addressMode));
+
+            if (Information is { } info && (width > info.MaxTextureSize || height > info.MaxTextureSize))
+                throw new ArgumentException("Texture size exceeds the device limit.", nameof(description));
             int byteSize = checked(width * height * format.GetSizeInBytes());
             if (!data.IsEmpty && data.Length != byteSize)
                 throw new ArgumentException("Data size must match the texture size.", nameof(data));
 
-            return new(this, _backend.CreateTexture2D(width, height, format, data, filter, addressMode));
+            return new(this, _backend.CreateTexture2D(description, data));
         }
 
         public bool SupportsShaderFormat(ShaderCodeFormat format)

@@ -30,6 +30,12 @@ namespace MBG.Graphics.Resources.Textures
         /// <summary>Replaces a rectangle using tightly packed rows in the texture's format.</summary>
         public void Update(ReadOnlySpan<byte> data, int x, int y, int width, int height)
         {
+            ValidateUpdate(data, x, y, width, height);
+            _backend.Update(data, x, y, width, height);
+        }
+
+        internal void ValidateUpdate(ReadOnlySpan<byte> data, int x, int y, int width, int height)
+        {
             EnsureAvailable();
             ArgumentOutOfRangeException.ThrowIfNegative(x);
             ArgumentOutOfRangeException.ThrowIfNegative(y);
@@ -39,8 +45,6 @@ namespace MBG.Graphics.Resources.Textures
                 throw new ArgumentException("Update exceeds texture size.");
             if (data.Length != checked(width * height * Format.GetSizeInBytes()))
                 throw new ArgumentException("Data size must match the texture region.", nameof(data));
-
-            _backend.Update(data, x, y, width, height);
         }
     }
 }

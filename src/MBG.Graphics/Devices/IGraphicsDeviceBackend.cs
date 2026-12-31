@@ -16,9 +16,9 @@ namespace MBG.Graphics.Devices
 
         IRenderCommandBackend Commands { get; }
         
-        IBufferBackend CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) where T : unmanaged;
-        ITexture2DBackend CreateTexture2D(int width, int height, TextureFormat format, ReadOnlySpan<byte> data,
-            TextureFilter filter, TextureAddressMode addressMode);
+        IBufferBackend CreateBuffer(BufferUsage usage, int byteSize, ReadOnlySpan<byte> initialData, BufferUpdateHint updateHint);
+        ITexture2DBackend CreateTexture2D(Texture2DDescription description, ReadOnlySpan<byte> data);
+        ISamplerBackend CreateSampler(SamplerDescription description);
         IShaderProgramBackend CreateShaderProgram(ShaderCode vertex, ShaderCode fragment);
         IGraphicsPipelineBackend CreatePipeline(VertexLayout layout, IShaderProgramBackend shader,
             BlendState blendState, DepthState depthState);

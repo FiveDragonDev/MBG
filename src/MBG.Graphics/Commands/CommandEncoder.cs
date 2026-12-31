@@ -1,25 +1,27 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
 using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Textures;
+using MBG.Graphics.Resources.Vertices;
 
 namespace MBG.Graphics.Commands
 {
     public sealed class CommandEncoder : IDisposable
     {
-        private readonly List<Action<IRenderCommandBackend>> _commands = [];
-        private readonly HashSet<ResourceLifetime> _resources = [];
+        private CommandStorage? _storage = new();
+        private readonly Dictionary<ResourceLifetime, int> _resources = [];
 
         private readonly GraphicsDevice _device;
 
         private bool _inPass, _hasPass, _finished;
 
-        private GraphicsPipeline? _pipeline;
-        private IBufferBackend? _vertices, _indices;
-        private int _vertexSize;
+        private VertexLayout? _layout;
+        private int _pipeline = -1, _vertices = -1, _indices = -1;
+        private int _vertexSize, _indexCount;
 
         private IndexFormat _indexFormat;
 
@@ -40,15 +42,15 @@ namespace MBG.Graphics.Commands
             int width = target.Width, height = target.Height;
             if (width <= 0 || height <= 0) throw new InvalidOperationException("Set the target framebuffer size before recording.");
             
-            _commands.Add(backend => backend.BeginFrame(width, height));
+            _storage!.Add(new(CommandKind.BeginFrame) { Viewport = new(0, 0, width, height) });
             _inPass = _hasPass = true;
         }
 
         public void SetPipeline(GraphicsPipeline pipeline)
         {
             EnsurePass();
-            Track(pipeline);
-            _pipeline = pipeline;
+            _pipeline = Track(pipeline);
+            _layout = pipeline.VertexLayout;
         }
 
         public void SetVertexBuffer<T>(int slot, Buffer<T> buffer) where T : unmanaged
@@ -59,8 +61,7 @@ namespace MBG.Graphics.Commands
             
             if (buffer.Usage != BufferUsage.Vertex) throw new ArgumentException("A vertex buffer is required.");
 
-            Track(buffer);
-            _vertices = buffer._backend;
+            _vertices = Track(buffer);
             _vertexSize = Unsafe.SizeOf<T>();
         }
 
@@ -72,8 +73,8 @@ namespace MBG.Graphics.Commands
             if (typeof(T) != typeof(ushort) && typeof(T) != typeof(uint))
                 throw new ArgumentException("Index elements must be ushort or uint.");
 
-            Track(buffer);
-            _indices = buffer._backend;
+            _indices = Track(buffer);
+            _indexCount = buffer.ElementCount;
             _indexFormat = typeof(T) == typeof(ushort) ? IndexFormat.UInt16 : IndexFormat.UInt32;
         }
 
@@ -81,16 +82,58 @@ namespace MBG.Graphics.Commands
         public void SetTexture(int slot, Texture2D? texture)
         {
             EnsurePass();
+            ValidateSlot(slot);
+            int resource = texture is null ? -1 : Track(texture);
+            _storage!.Add(new(CommandKind.Texture) { Texture = new(slot, resource) });
+        }
+
+        public void SetSampler(int slot, Sampler? sampler)
+        {
+            EnsurePass();
+            ValidateSlot(slot);
+            int resource = sampler is null ? -1 : Track(sampler);
+            _storage!.Add(new(CommandKind.Sampler) { Texture = new(slot, resource) });
+        }
+
+        private void ValidateSlot(int slot)
+        {
             ArgumentOutOfRangeException.ThrowIfNegative(slot);
-            if (texture is not null) Track(texture);
-            var resource = texture?._backend;
-            _commands.Add(backend => backend.SetTexture(slot, resource));
+            if (_device.Information is { } info && slot >= info.MaxTextureSlots)
+                throw new ArgumentOutOfRangeException(nameof(slot), "Slot exceeds the device limit.");
+        }
+
+        /// <summary>Copies data now and updates the resource at this point in the submitted stream.
+        /// Allowed before, within and after the presentation pass.</summary>
+        public void UpdateBuffer<T>(Buffer<T> buffer, ReadOnlySpan<T> data, int elementOffset = 0) where T : unmanaged
+        {
+            EnsureRecording();
+            ArgumentNullException.ThrowIfNull(buffer);
+            buffer.ValidateUpdate(data, elementOffset);
+            int resource = Track(buffer);
+            _storage!.AddUpdate(CommandKind.BufferUpdate, resource, MemoryMarshal.AsBytes(data),
+                checked(elementOffset * Unsafe.SizeOf<T>()), default);
+        }
+
+        public void UpdateTexture(Texture2D texture, ReadOnlySpan<byte> data)
+        {
+            ArgumentNullException.ThrowIfNull(texture);
+            UpdateTexture(texture, data, 0, 0, texture.Width, texture.Height);
+        }
+
+        /// <summary>Copies tightly packed rows now; execution is ordered relative to draws.</summary>
+        public void UpdateTexture(Texture2D texture, ReadOnlySpan<byte> data, int x, int y, int width, int height)
+        {
+            EnsureRecording();
+            ArgumentNullException.ThrowIfNull(texture);
+            texture.ValidateUpdate(data, x, y, width, height);
+            int resource = Track(texture);
+            _storage!.AddUpdate(CommandKind.TextureUpdate, resource, data, 0, new(x, y, width, height));
         }
 
         public void Clear(float red, float green, float blue, float alpha = 1)
         {
             EnsurePass();
-            _commands.Add(backend => backend.Clear(red, green, blue, alpha));
+            _storage!.Add(new(CommandKind.Clear) { Color = new(red, green, blue, alpha) });
         }
 
         public void SetViewport(int x, int y, int width, int height)
@@ -99,37 +142,35 @@ namespace MBG.Graphics.Commands
             ArgumentOutOfRangeException.ThrowIfNegative(width);
             ArgumentOutOfRangeException.ThrowIfNegative(height);
 
-            _commands.Add(backend => backend.SetViewport(x, y, width, height));
+            _storage!.Add(new(CommandKind.Viewport) { Viewport = new(x, y, width, height) });
         }
 
         public void DrawIndexed(int indexCount, int indexOffset = 0)
         {
             EnsurePass();
-            if (_pipeline is null || _vertices is null || _indices is null)
+            if (_pipeline < 0 || _vertices < 0 || _indices < 0)
                 throw new InvalidOperationException("Bind a pipeline, vertex buffer and index buffer before drawing.");
 
-            if (_pipeline.VertexLayout.StrideInBytes != _vertexSize)
+            if (_layout!.StrideInBytes != _vertexSize)
                 throw new ArgumentException("Vertex buffer element size does not match the layout stride.");
             
-            if (_pipeline.VertexLayout.InstanceDivisor != 0)
+            if (_layout.InstanceDivisor != 0)
                 throw new NotSupportedException("DrawIndexed requires a per-vertex layout.");
             
             ArgumentOutOfRangeException.ThrowIfNegative(indexCount);
             ArgumentOutOfRangeException.ThrowIfNegative(indexOffset);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(indexOffset, _indices.ElementCount - indexCount);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(indexOffset, _indexCount - indexCount);
 
-            var pipeline = _pipeline.Backend;
-            var vertices = _vertices;
-            var indices = _indices;
-            var format = _indexFormat;
-            
-            _commands.Add(backend => backend.DrawIndexed(pipeline, vertices, indices, indexCount, indexOffset, format));
+            _storage!.Add(new(CommandKind.DrawIndexed)
+            {
+                Draw = new(_pipeline, _vertices, _indices, indexCount, indexOffset, _indexFormat)
+            });
         }
 
         public void EndRenderPass()
         {
             EnsurePass();
-            _commands.Add(backend => backend.EndFrame());
+            _storage!.Add(new(CommandKind.EndFrame));
             _inPass = false;
         }
 
@@ -137,8 +178,7 @@ namespace MBG.Graphics.Commands
         {
             EnsureRecording();
             if (_inPass || !_hasPass) throw new InvalidOperationException("Record and end a render pass before finishing.");
-            var result = new CommandBuffer(_device, [.. _commands], [.. _resources]);
-            _resources.Clear(); // Transfer, not another retention.
+            var result = new CommandBuffer(_device, _storage!);
             Close();
             return result;
         }
@@ -146,9 +186,9 @@ namespace MBG.Graphics.Commands
         private void Close()
         {
             _finished = true;
-            _commands.Clear();
-            _pipeline = null;
-            _vertices = _indices = null;
+            _storage = null;
+            _resources.Clear();
+            _layout = null;
             _device.UnregisterWork(this);
         }
 
@@ -156,10 +196,9 @@ namespace MBG.Graphics.Commands
         {
             if (_finished) return;
             if (!_device.IsDisposed) _device.EnsureAvailable();
-            var resources = _resources.ToArray();
-            _resources.Clear();
+            var storage = _storage!;
             Close();
-            Cleanup.Run(resources.Select<ResourceLifetime, Action>(r => r.Release));
+            storage.Cancel();
         }
 
         private void EnsureRecording()
@@ -173,12 +212,16 @@ namespace MBG.Graphics.Commands
             if (!_inPass) throw new InvalidOperationException("Begin a render pass first.");
         }
 
-        private void Track(GraphicsResource resource)
+        private int Track(GraphicsResource resource)
         {
             ArgumentNullException.ThrowIfNull(resource);
             if (resource.Device != _device) throw new ArgumentException("Resource belongs to another device.");
             resource.EnsureAvailable();
-            if (_resources.Add(resource.Lifetime)) resource.Lifetime.Retain();
+            if (_resources.TryGetValue(resource.Lifetime, out int index)) return index;
+            _resources.EnsureCapacity(_resources.Count + 1);
+            index = _storage!.Retain(resource.Lifetime);
+            _resources.Add(resource.Lifetime, index);
+            return index;
         }
     }
 }

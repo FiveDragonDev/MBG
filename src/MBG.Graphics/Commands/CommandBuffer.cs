@@ -1,5 +1,4 @@
 using MBG.Graphics.Devices;
-using MBG.Graphics.Resources;
 
 namespace MBG.Graphics.Commands
 {
@@ -7,17 +6,15 @@ namespace MBG.Graphics.Commands
     {
         internal GraphicsDevice Device { get; }
 
-        private Action<IRenderCommandBackend>[] _commands;
-        private ResourceLifetime[] _resources;
+        private CommandStorage? _storage;
         private bool _terminal;
 
-        internal CommandBuffer(GraphicsDevice device, Action<IRenderCommandBackend>[] commands, ResourceLifetime[] resources)
+        internal CommandBuffer(GraphicsDevice device, CommandStorage storage)
         {
             Device = device;
             device.RegisterWork(this);
 
-            _commands = commands;
-            _resources = resources;
+            _storage = storage;
         }
 
         internal void Execute(IRenderCommandBackend backend)
@@ -25,28 +22,26 @@ namespace MBG.Graphics.Commands
             if (_terminal) throw new InvalidOperationException("A command buffer can only be submitted once and must not be disposed.");
             _terminal = true;
 
-            var resources = _resources;
-            _resources = [];
+            var storage = _storage!;
+            _storage = null;
 
             Device.UnregisterWork(this);
             Exception? executionError = null;
             try
             {
-                foreach (var command in _commands) command(backend);
+                storage.Execute(backend);
             }
             catch (Exception error) { executionError = error; }
-            finally { _commands = []; }
+            finally { storage.ReturnCommands(); }
 
             if (executionError is not null)
             {
-                try { Retire(); }
+                try { Device._backend.RetireSubmission(storage.ReleaseResources); }
                 catch (Exception retirementError) { throw new AggregateException(executionError, retirementError); }
 
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(executionError).Throw();
             }
-            else Retire();
-
-            void Retire() => Device._backend.RetireSubmission(() => Cleanup.Run(resources.Select<ResourceLifetime, Action>(r => r.Release)));
+            else Device._backend.RetireSubmission(storage.ReleaseResources);
         }
 
         public void Dispose()
@@ -55,12 +50,11 @@ namespace MBG.Graphics.Commands
             if (!Device.IsDisposed) Device.EnsureAvailable();
             _terminal = true;
 
-            var resources = _resources;
-            _resources = [];
-            _commands = [];
+            var storage = _storage!;
+            _storage = null;
             Device.UnregisterWork(this);
 
-            Cleanup.Run(resources.Select<ResourceLifetime, Action>(r => r.Release));
+            storage.Cancel();
         }
     }
 }

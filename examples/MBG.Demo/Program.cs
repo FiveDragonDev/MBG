@@ -55,7 +55,7 @@ namespace MBG.Demo
         {
             OpenGLBackend graphics = new(new OpenGLOptions
             {
-                RequestedVersion = new(4, 4),
+                RequestedVersion = new(3, 3),
                 Profile = OpenGLProfile.Core,
             });
 
@@ -79,19 +79,21 @@ namespace MBG.Demo
 
             uint[] indices = [0, 1, 2, 0, 2, 3];
 
-            using var vbo = device.CreateBuffer(BufferUsage.Vertex, vertices);
-            using var ebo = device.CreateBuffer(BufferUsage.Index, indices);
+            using var vbo = device.CreateBuffer<Vertex>(BufferUsage.Vertex, vertices.Length, BufferUpdateHint.Streaming);
+            vbo.Update(vertices); // Immediate initialization outside recording.
+            using var ebo = device.CreateBuffer(BufferUsage.Index, indices, BufferUpdateHint.Static);
 
-            using var texture = device.CreateTexture2D(2, 2, TextureFormat.RGB8, [
+            using var sampler = device.CreateSampler(new() { Filter = TextureFilter.Nearest });
+            using var texture = device.CreateTexture2D(new Texture2DDescription(2, 2, TextureFormat.RGB8), [
                     11, 11, 11,
                     196, 4, 2,
                     16, 196, 32,
                     16, 80, 255,
-                ], TextureFilter.Nearest);
+                ]);
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
-                #version 440 core
+                #version 330 core
 
                 layout(location = 0) in vec2 aPos;
                 layout(location = 1) in vec2 aUv;
@@ -105,7 +107,7 @@ namespace MBG.Demo
                 """);
             var fragmentShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
-                #version 440 core
+                #version 330 core
 
                 in vec2 vUv;
 
@@ -152,6 +154,11 @@ namespace MBG.Demo
                 encoder.SetPipeline(pipeline);
 
                 encoder.SetTexture(0, texture);
+                encoder.SetSampler(0, sampler);
+
+                float shift = 0.1f * MathF.Sin((float)Environment.TickCount64 / 1000);
+                vertices[0] = new(new(-0.5f + shift, -0.5f), new(0, 0));
+                encoder.UpdateBuffer(vbo, vertices);
 
                 encoder.SetVertexBuffer(0, vbo);
                 encoder.SetIndexBuffer(ebo);

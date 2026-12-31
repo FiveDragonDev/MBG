@@ -17,7 +17,8 @@ Implementations in external assemblies need no `InternalsVisibleTo` access.
 - `IGraphicsDeviceBackend`: access validation, shader-format support, resource
   creation, command executor and native presentation.
 - `IRenderCommandBackend`: ordered execution of submitted pass/clear/viewport/draw operations.
-- `IBufferBackend`: storage, size/usage metadata and bounded typed updates.
+- `IBufferBackend`: fixed byte capacity, binding role/update hint and bounded byte updates.
+- `ISamplerBackend`: independent filtering/addressing resource.
 - `ITexture2DBackend`: single-level texture storage and rectangular byte updates.
 - `IShaderProgramBackend`: backend-owned vertex/fragment program resource. There is
   no public `Use` operation; shaders are selected through a pipeline.
@@ -77,7 +78,7 @@ An encoder retains each unique resource once when bound, even across repeated dr
 Disposing an unfinished encoder cancels recording. Disposing an unsubmitted command
 buffer cancels its commands. Both operations are idempotent and clear CPU references.
 Successful submission and partial execution failure are terminal: neither can be
-replayed. CPU delegates are cleared even on failure; resources transfer to native
+replayed. CPU command arrays are returned even on failure; resources transfer to native
 retirement. An execution error is rethrown, or aggregated with a retirement error.
 Execution is not transactional; a subsequent submission begins a fresh pass.
 
@@ -224,7 +225,7 @@ drawing are not exposed.
 
 ## Textures
 
-`CreateTexture2D(width, height, format, data, filter, addressMode)` creates a
+`CreateTexture2D(new Texture2DDescription(width, height, format), data)` creates a
 single-level 2D texture. Formats are unsigned normalized `R8`, `RG8`, `RGB8` and
 `RGBA8`. Data contains tightly packed rows with no padding, in channel order;
 its size must exactly match the dimensions and format. Empty creation data
@@ -233,23 +234,35 @@ OpenGL treats the first supplied row as the bottom row.
 
 Filtering (`Nearest` / `Linear`, default `Linear`) applies to both minification and
 magnification. Addressing (`Repeat`, `ClampToEdge`, `MirroredRepeat`, default
-`Repeat`) applies to both axes. These settings are fixed at creation.
+`Repeat`) applies to both axes. These settings are immutable in `SamplerDescription`,
+used by `device.CreateSampler(description)`, and bound with `encoder.SetSampler(slot, sampler)`.
+One texture can be used with different samplers in different slots or draws.
+Samplers participate in the same unique retention/disposal model as textures.
+Each pass resets samplers: an unset slot or `SetSampler(slot, null)` means Linear/Repeat.
+GL uses sampler objects for explicit samplers; sampler 0 uses fixed texture defaults,
+so default behavior requires no hidden sampler allocations. Deletion invalidates the sampler cache.
+The convenience texture overload accepts dimensions/format/data only; the old sampling
+arguments are removed. A descriptor exposes only implemented single-level linear formats.
 `texture.Update(data)` replaces the whole image; `Update(data, x, y, width, height)`
 replaces a bounded rectangle with tightly packed rows. Updates execute immediately;
-recording retains the resource, not a copy of its pixels.
+binding retains the resource, not a copy of its pixels. `encoder.UpdateTexture` instead
+copies its source at recording time and executes at its position in the stream.
 
 Configure a named shader texture input using `shader.SetTextureSlot("image", 0)`
 before submission, then record `encoder.SetTexture(0, texture)` before drawing.
 Bindings persist for subsequent draws in that pass; passing `null` unbinds a slot.
 Each pass starts with empty texture bindings. Ownership and resource lifetime are
-checked in the same way as buffers. Native size and slot limits are backend checks.
+checked in the same way as buffers. Known texture-size and texture/sampler-slot limits
+are checked by the frontend before native execution; backends also validate native limits.
 
 ```csharp
 using var texture = device.CreateTexture2D(1, 1, TextureFormat.RGBA8,
-    new byte[] { 255, 255, 255, 255 }, TextureFilter.Nearest);
+    new byte[] { 255, 255, 255, 255 });
+using var sampler = device.CreateSampler(new() { Filter = TextureFilter.Nearest });
 pipeline.SetTextureSlot("image", 0);
 // Inside the render pass, with pipeline and buffers bound:
 encoder.SetTexture(0, texture);
+encoder.SetSampler(0, sampler);
 encoder.DrawIndexed(indexCount);
 ```
 
@@ -261,6 +274,15 @@ by command recording. Texture slots used by a draw must be bound by the caller.
 ## Buffer and draw ranges
 
 `CreateBuffer<T>(usage, data)` copies unmanaged elements into backend storage.
+`CreateBuffer<T>(usage, elementCount, updateHint)` allocates without an initial array.
+Zero capacity is valid; only empty updates at offset zero fit it. Contents of capacity-only
+allocations are undefined. Byte capacity is checked `elementCount * sizeof(T)` and must
+fit an `int`; negative counts/offsets and arithmetic overflow are rejected before allocation.
+`BufferUsage` retains its existing meaning of binding role (Vertex or Index only).
+The independent `BufferUpdateHint` is Static (default), Dynamic, or Streaming; both
+creation overloads accept it. No uniform/storage roles or implicit resizing are exposed.
+Backend creation and updates use byte sizes/offsets and byte spans, never a generic
+element type; `Buffer<T>` alone performs checked element-to-byte conversion.
 Bind a vertex buffer with `SetVertexBuffer(0, buffer)` and an index buffer with
 `SetIndexBuffer(buffer)`. Index elements must be `ushort` or `uint`.
 `DrawIndexed(indexCount, indexOffset)` measures both arguments in index elements,
@@ -272,6 +294,46 @@ resizing; an update outside `ElementCount` is rejected. Offsets are in elements.
 The vertex element size must equal the pipeline layout's stride. Draw validation
 does not scan index values to verify that each referenced vertex exists; supply
 indices within the vertex buffer's element range.
+
+### Immediate and ordered updates
+
+```csharp
+using var vertices = device.CreateBuffer<float>(BufferUsage.Vertex, 1024, BufferUpdateHint.Dynamic);
+vertices.Update(new float[] { 1, 2 }, elementOffset: 4); // Executes now; byte offset 16.
+
+// With a pipeline/index buffer and vertices bound inside a presentation pass:
+encoder.UpdateBuffer(vertices, new float[] { 3, 4 }, elementOffset: 4);
+encoder.DrawIndexed(3);
+encoder.UpdateBuffer(vertices, new float[] { 5, 6 }, elementOffset: 4);
+encoder.DrawIndexed(3);
+encoder.UpdateTexture(texture, new byte[] { 255, 0, 0, 255 });
+```
+
+Immediate updates consume the caller's span during the call, independently of any
+unsubmitted recordings. They do not capture versions for earlier recorded draws.
+Ordered updates copy spans into owned pooled byte arrays when recorded. Mutating or
+releasing the source afterwards is safe. Updates are permitted before, inside and after
+the single presentation pass; Finish still requires that pass to have ended. Stream
+order is preserved, so the two draws above observe different versions. Targets are
+retained even after public Dispose; new updates through a disposed wrapper are rejected.
+No recording operation invokes GL. Recording itself does not imply GPU completion.
+
+Reference-free typed update payloads index a separate pooled staging table. Cancellation
+returns all staging rentals. Submit returns them after synchronous dispatch, including
+partial failure, independently of resource retirement. Backend update methods must
+consume/copy each span before returning; asynchronous implementations must own their own
+completion-managed upload memory and may not retain these spans.
+
+GL 3.3 allocates using `BufferData` with StaticDraw/DynamicDraw/StreamDraw hints.
+Partial writes and Static/Dynamic full writes use synchronized `BufferSubData`.
+A nonempty full Streaming rewrite first orphans with `BufferData(size, null, StreamDraw)`,
+then uploads with `BufferSubData`; the handle/capacity stay fixed. GL preserves storage
+needed by earlier draws. Empty writes do nothing. No unsynchronized overwrite,
+persistent mapping, background upload thread or per-resource fence is required.
+Texture updates use ordered `TexSubImage2D`, unpack alignment 1, tightly packed rows
+(including odd-width RGB rows), with binding/alignment restored afterwards. Texture
+storage has max level 0. Hints express intent and do not guarantee performance or prevent
+driver stalls. OpenGL advertises Samplers and OrderedResourceUpdates in its feature snapshot.
 
 ## Vertex layouts
 
@@ -288,11 +350,80 @@ rejects any nonzero divisor.
 
 ## Recording and execution internals
 
-The encoder stores ordered backend callbacks and a set of referenced resources.
-`SetPipeline` and buffer bindings update encoder state; each draw records the
-current bindings. `Finish()` transfers retention to a command buffer, clears encoder
-storage and prevents further recording. Buffer contents remain live until submission.
-Target dimensions are captured at `BeginRenderPass`, so resize before recording.
+The encoder stores `CommandRecord` value types in an `ArrayPool`-backed stream.
+Each record has a `CommandKind` tag and typed value payloads for viewport/dimensions,
+clear color, texture/sampler binding, staged update or indexed draw. These are safe structs with no managed
+references, boxing, per-command objects or recording closures. The representation
+uses ordinary fields rather than an unsafe packed union; unused payload fields trade
+space for simplicity. Add a kind, payload and dispatcher case for a new operation.
+
+A separate pooled resource table contains unique `ResourceLifetime` entries. Payloads
+hold stable integer indices into that table (`-1` means an unbound texture). An
+encoder-local dictionary deduplicates lifetimes; it is cleared at close. Execution
+resolves backend objects from lifetimes, never from disposed public wrappers.
+Pipeline layout metadata is kept for recording validation independently of its wrapper.
+Binding retains storage, without copying buffer contents or texture pixels.
+
+`SetPipeline` and buffer bindings update encoder state; each draw stores a binding
+snapshot. Separate backend bind commands were considered, but draw packets directly
+fit the existing OpenGL state cache and preserve its restoration of depth writes after
+`Clear`, even for the same pipeline. Texture/clear/viewport/pass operations remain
+explicit ordered commands. There is no sorting or batching that changes order.
+
+`Finish()` passes the **same storage object** to the buffer, with no stream/table copy
+or second retention. The encoder drops storage access and becomes terminal. Arrays
+grow geometrically during recording; growth copies only the active prefix. The storage
+object itself is not pooled, so old public buffers cannot refer to a new rental.
+
+Ownership and release points:
+
+- Unfinished encoder cancellation or unsubmitted buffer disposal returns command
+  arrays and releases all table entries, returning the resource array in `finally`.
+- Submit detaches storage and marks the buffer terminal before executing. The command
+  array is returned in `finally` **after synchronous CPU dispatch stops**, including a
+  partial execution error. No backend retains a reference to that array.
+- The resource table remains owned by a single retirement callback until the backend
+  invokes it. Cleanup detaches the table before releasing entries, continues across
+  deletion errors, and returns its array in `finally`. Managed-reference arrays are
+  cleared in full on every pool return, including growth. Dispose cannot release
+  resources already transferred to retirement.
+
+Bound buffer contents remain live until submission; explicit recorded updates own snapshots.
+Target dimensions are captured at
+`BeginRenderPass`, so resize before recording. Public disposal usage remains `using`
+for encoders, buffers and resources; no public Reset or reusable buffer is introduced.
+
+### CPU recording/dispatch measurements
+
+Run `dotnet run --project tests/MBG.Graphics.Benchmarks -c Release`. This standalone
+harness uses a non-logging fake backend, `Stopwatch.GetTimestamp` and
+`GC.GetAllocatedBytesForCurrentThread`. Tiered compilation is disabled in this project.
+Each case warms up 1000 complete record/submit/present cycles. Resource creation is
+outside measurement. Recording includes encoder creation, bindings, Finish and encoder
+Dispose. Submit includes CPU dispatch and immediate retirement; presentation and terminal
+buffer Dispose are outside timed regions. Each draw is preceded by one texture binding
+(stream length = 2 * draws + 2). Unique resources count pipeline, vertex/index buffers
+and textures; the pipeline's shader dependency is not a separate table entry.
+
+Example local run: .NET 11.0.1, Windows 10.0.26300, x64, Release:
+
+| Draws | Unique resources | Iterations | Record µs/stream | Record B/stream | Submit µs/stream | Submit B/stream |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4 | 10000 | 1.475 | 632 | 0.259 | 56 |
+| 100 | 4 | 10000 | 11.981 | 632 | 4.176 | 56 |
+| 100 | 103 | 10000 | 22.521 | 14872 | 4.714 | 56 |
+| 10000 | 4 | 1000 | 1237.907 | 632 | 432.849 | 56 |
+| 10000 | 103 | 1000 | 957.405 | 14872 | 318.454 | 56 |
+
+These are single-process sample averages, not statistical performance guarantees or
+an old/new speedup comparison. Timing is sensitive to scheduling, CPU frequency and GC;
+the faster 103-resource large case does not establish a resource-count optimization.
+The observed allocation volume stays constant with command count at fixed resource
+count after pool warmup. Unique-resource dictionary growth still allocates; so do
+encoder/storage/buffer wrappers and the one retirement delegate per submission.
+Cold pools, capacity growth, overlapping in-flight work and pool eviction can allocate
+arrays. This is not a zero-allocation API. The fake backend measures CPU recording and
+dispatch overhead only, **not GPU rendering or real OpenGL execution costs**.
 
 ### OpenGL context and state ownership
 
@@ -352,6 +483,10 @@ Fake-backend tests count physical destruction and reject use-after-free during d
 They cover public disposal before submission, dependency sharing, unique retention,
 Finish transfer, cancellation, repeated Dispose/Submit, partial execution errors,
 delayed native retirement and shutdown with forgotten work and cleanup failures.
+Additional regressions cover mixed pipelines/buffers/textures and clear order, 10000-command
+cancellation, pool reuse while old buffers/retirements remain alive, combined execution
+and retirement errors, range failures followed by valid draws, and allocation volume
+for warmed streams containing clear/viewport/texture/draw commands.
 
 Source: [frontend](../../src/MBG.Graphics),
 [OpenGL implementation](../../src/MBG.Graphics.Backend.OpenGL),
