@@ -72,4 +72,4 @@ Conversion to `Fixed32` uses `Bits` as `Raw`, except for one: `65535` maps to `6
 
 `OneMinus` uses the bitwise complement of a `ushort`: `65535 − Bits`. Use it to preserve an exact complementary pair on the `Norm16` grid without conversion through `double`.
 
-Source: [Norm16](../../../src/MBG.Core/Mathematics/Normalized/Norm16.cs).
+Source: [Norm16](../../../modules/foundation/src/MBG.Core/Mathematics/Normalized/Norm16.cs).

@@ -90,7 +90,7 @@ writes are not rolled back when an update fails.
 ## Complete example
 
 The host integration is covered by
-[SimulationHostTests.cs](../../tests/MBG.Engine.Tests/Runtime/SimulationHostTests.cs).
+[SimulationHostTests.cs](../../modules/simulation/tests/MBG.Engine.Tests/Runtime/SimulationHostTests.cs).
 
 ```csharp
 using MBG.Core.Mathematics.FixedPoint;

@@ -182,5 +182,5 @@ is one half for two dynamic bodies and one for a dynamic/static pair. It removes
 negative relative normal speed, dividing by `Dot(normal, normal)` to account for
 the quantized normal length. The solver has no contact event API.
 
-Source: [motion components and system](../../src/MBG.Game/Base),
-[physics implementation](../../src/MBG.Game/Physics).
+Source: [motion components and system](../../modules/simulation/src/MBG.Game/Base),
+[physics implementation](../../modules/simulation/src/MBG.Game/Physics).

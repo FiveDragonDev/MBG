@@ -169,4 +169,4 @@ converted.Raw = trunc(timeSpan.Ticks * 2^32 / 10 000 000)
 
 For `int.MinValue < time.Ticks < int.MaxValue`, the fast path shifts the tick count by 32 bits and divides by ticks per second. Other intervals convert whole seconds and remaining ticks separately to avoid intermediate-shift overflow. The method neither checks the final duration against Q32.32 range nor saturates.
 
-Source: [Runtime](../../src/MBG.Engine/Runtime), [Timing](../../src/MBG.Engine/Timing), [Scheduling](../../src/MBG.Engine/Scheduling).
+Source: [Runtime](../../modules/simulation/src/MBG.Engine/Runtime), [Timing](../../modules/simulation/src/MBG.Engine/Timing), [Scheduling](../../modules/simulation/src/MBG.Engine/Scheduling).

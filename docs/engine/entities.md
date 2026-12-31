@@ -49,4 +49,4 @@ identical handles, so `IsAlive` cannot detect a handle passed from another world
 entity destruction. For entities with components, use `World.Create` and
 `World.Destroy`; the standalone manager stores identity and lifetime data only.
 
-Source: [entity storage](../../src/MBG.Engine/Ecs/Entities).
+Source: [entity storage](../../modules/simulation/src/MBG.Engine/Ecs/Entities).

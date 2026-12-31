@@ -8,12 +8,12 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\src\MBG.Core\MBG.Core.csproj" />
-		<ProjectReference Include="..\..\src\MBG.Engine\MBG.Engine.csproj" />
-		<ProjectReference Include="..\..\src\MBG.Game\MBG.Game.csproj" />
-		<ProjectReference Include="..\..\src\MBG.Graphics.Backend.OpenGL\MBG.Graphics.Backend.OpenGL.csproj" />
-		<ProjectReference Include="..\..\src\MBG.Graphics\MBG.Graphics.csproj" />
-		<ProjectReference Include="..\..\src\MBG.Platform\MBG.Platform.csproj" />
+		<ProjectReference Include="..\..\modules\foundation\src\MBG.Core\MBG.Core.csproj" />
+		<ProjectReference Include="..\..\modules\simulation\src\MBG.Engine\MBG.Engine.csproj" />
+		<ProjectReference Include="..\..\modules\simulation\src\MBG.Game\MBG.Game.csproj" />
+		<ProjectReference Include="..\..\modules\graphics\src\MBG.Graphics.Backend.OpenGL\MBG.Graphics.Backend.OpenGL.csproj" />
+		<ProjectReference Include="..\..\modules\graphics\src\MBG.Graphics\MBG.Graphics.csproj" />
+		<ProjectReference Include="..\..\modules\platform\src\MBG.Platform\MBG.Platform.csproj" />
 
 	</ItemGroup>
 

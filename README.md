@@ -22,13 +22,31 @@ textured quad using two indexed triangles, and exits when the window closes.
 Its entry point currently ignores command-line arguments. `MBG.App` has an empty
 entry point.
 
-The numeric benchmark project is outside the solution and builds separately:
-
-```sh
-dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
-```
-
 ## Source map
+
+Library code and tests are grouped by module; applications and examples live separately:
+
+```text
+apps/MBG.App/                 Application entry point
+examples/MBG.Demo/            Runnable rendering example
+modules/
+  foundation/
+    src/MBG.Core/
+    tests/MBG.Core.Tests/
+  simulation/
+    src/MBG.Engine/
+    src/MBG.Game/
+    tests/MBG.Engine.Tests/
+  platform/
+    src/MBG.Platform/
+  graphics/
+    src/MBG.Graphics/
+    src/MBG.Graphics.Backend.OpenGL/
+    tests/MBG.Graphics.Tests/
+    tests/MBG.Graphics.Backend.OpenGL.Tests/
+docs/                        Technical reference
+scripts/                     Repository maintenance scripts
+```
 
 | Project | Implemented responsibilities |
 | --- | --- |
@@ -40,7 +58,7 @@ dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
 | `MBG.Graphics.Backend.OpenGL` | OpenGL context configuration, buffers, textures, GLSL programs and indexed triangle execution |
 | `MBG.Demo` | Window/device setup, shader, buffer and texture creation, rendering loop |
 
-See [project references and packages](docs/architecture/README.md).
+See [module boundaries, project references and packages](docs/architecture/README.md).
 
 ## Simulation usage
 

@@ -1,8 +1,7 @@
-using MBG.Graphics.Backend.OpenGL;
 using MBG.Graphics.Backend.OpenGL.Devices;
 using Xunit;
 
-namespace MBG.Graphics.OpenGL.Tests
+namespace MBG.Graphics.Backend.OpenGL.Tests
 {
     public class OptionsTests
     {

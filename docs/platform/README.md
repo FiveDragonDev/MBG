@@ -96,4 +96,4 @@ callback runs, followed by the mode/visibility/resizability hints. Hints are als
 reset in `finally`, including failed callbacks/creation. GLFW initialization and
 creation errors include the native error code and description.
 
-Source: [window contracts and GLFW implementation](../../src/MBG.Platform/Windowing).
+Source: [window contracts and GLFW implementation](../../modules/platform/src/MBG.Platform/Windowing).

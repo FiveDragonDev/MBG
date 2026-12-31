@@ -23,4 +23,4 @@ Core provides value types and operations usable without `MBG.Engine`.
 4. Callers of `Unsafe` methods must enforce invariants.
 5. Conversion to `double`, `float`, or `Vector2` is useful at the rendering boundary but changes the numeric model.
 
-Source: [Mathematics](../../src/MBG.Core/Mathematics), [Geometry](../../src/MBG.Core/Geometry).
+Source: [Mathematics](../../modules/foundation/src/MBG.Core/Mathematics), [Geometry](../../modules/foundation/src/MBG.Core/Geometry).

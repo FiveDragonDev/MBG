@@ -171,4 +171,4 @@ up to one step; the render position is not written back to simulation state.
 `DeltaTime` is narrowed to Q16.16 before multiplication. If accumulated error
 matters, store state in a wider format and narrow at the rendering boundary.
 
-Source: [scheduler and interfaces](../../src/MBG.Engine/Scheduling).
+Source: [scheduler and interfaces](../../modules/simulation/src/MBG.Engine/Scheduling).

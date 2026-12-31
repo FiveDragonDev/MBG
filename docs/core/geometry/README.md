@@ -95,4 +95,4 @@ A zero determinant returns `false`, including collinear overlap. An unrepresenta
 
 `Ray2.Contains` checks direction using a dot product and distance to the line using `cross² ≤ tolerance² * directionLength²`. No coordinate-difference normalization or square root is required. Points behind the origin are rejected regardless of tolerance.
 
-Source: [AABB2](../../../src/MBG.Core/Geometry/AABB2.cs), [Circle](../../../src/MBG.Core/Geometry/Circle.cs), [Ray2](../../../src/MBG.Core/Geometry/Ray2.cs), [Seg2](../../../src/MBG.Core/Geometry/Seg2.cs).
+Source: [AABB2](../../../modules/foundation/src/MBG.Core/Geometry/AABB2.cs), [Circle](../../../modules/foundation/src/MBG.Core/Geometry/Circle.cs), [Ray2](../../../modules/foundation/src/MBG.Core/Geometry/Ray2.cs), [Seg2](../../../modules/foundation/src/MBG.Core/Geometry/Seg2.cs).

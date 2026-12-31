@@ -2,6 +2,10 @@
 
 [Engine](README.md) | [Documentation index](../README.md)
 
+The engine lives in `modules/simulation/src/MBG.Engine`, alongside `MBG.Game`.
+Its tests live in `modules/simulation/tests/MBG.Engine.Tests`. See the
+[repository layout](../architecture/README.md#repository-layout) for module boundaries.
+
 The engine is organized by responsibility. Public namespaces follow the source
 groups: access views use `MBG.Engine.Ecs.Access`, entity types use
 `MBG.Engine.Ecs.Entities`, deferred types use `MBG.Engine.Ecs.Commands.Deferred`,
@@ -9,7 +13,7 @@ and query views/enumerables use `MBG.Engine.Ecs.Queries.Chunks` and
 `MBG.Engine.Ecs.Queries.Iteration`.
 
 ```text
-src/MBG.Engine/
+modules/simulation/src/MBG.Engine/
   Ecs/
     World.cs                   World construction, registration and entity lifetimes
     World.Creation.cs          Typed creation directly into the final archetype

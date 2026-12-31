@@ -62,7 +62,7 @@ square roots, including at extreme coordinates. Both write `Fixed64` results.
 
 `FixedBatch` (in `MBG.Core.Mathematics.FixedPoint`) provides batch Add/Subtract for
 `Fixed32` and `Fixed64`, plus Scale/AddScaled for `Fixed32`, with wrapping semantics.
-Batch implementations live together in `src/MBG.Core/Mathematics/Batch`; public
+Batch implementations live together in `modules/foundation/src/MBG.Core/Mathematics/Batch`; public
 namespaces remain alongside their corresponding numeric types.
 
 Input lengths must match. The destination must be large enough; its extra elements
@@ -115,4 +115,4 @@ Vec2Fix32 displacement = velocity * deltaTime; // (1.5, -3)
 
 **Pack is a memory representation.** `Pack`, `Unpack`, and the `ulong` constructor use `Unsafe.BitCast` on a two-`Fixed32` struct. This is not a portable serialization format; specify byte order explicitly for storage or transport.
 
-Next: [geometric primitives](../geometry/README.md). Source: [Vec2Fix32](../../../src/MBG.Core/Mathematics/Vectors/Vec2Fix32.cs).
+Next: [geometric primitives](../geometry/README.md). Source: [Vec2Fix32](../../../modules/foundation/src/MBG.Core/Mathematics/Vectors/Vec2Fix32.cs).

@@ -643,12 +643,12 @@ Use the [README loop](../../README.md#rendering-usage) or the complete
 
 ## Verification
 
-`dotnet test tests/MBG.Graphics.Tests/MBG.Graphics.Tests.csproj` runs frontend
+`dotnet test modules/graphics/tests/MBG.Graphics.Tests/MBG.Graphics.Tests.csproj` runs frontend
 contract tests with a fake backend and no window/native dependencies. They cover
 ownership, ordered deferred execution, captured bindings, pass validation,
 disposed resources, and single-use submissions including execution failures.
 
-`dotnet test tests/MBG.Graphics.OpenGL.Tests` validates options and actual-context
+`dotnet test modules/graphics/tests/MBG.Graphics.Backend.OpenGL.Tests` validates options and actual-context
 acceptance (including rejection of version fallback), resolved layout validation,
 shared-program A/B/A mapping and render-state cache transitions without native initialization.
 These are backend logic tests with injected uniform/state sinks, not driver rendering
@@ -670,6 +670,6 @@ cancellation, pool reuse while old buffers/retirements remain alive, combined ex
 and retirement errors, range failures followed by valid draws, and allocation volume
 for warmed streams containing clear/viewport/texture/draw commands.
 
-Source: [frontend](../../src/MBG.Graphics),
-[OpenGL implementation](../../src/MBG.Graphics.Backend.OpenGL),
+Source: [frontend](../../modules/graphics/src/MBG.Graphics),
+[OpenGL implementation](../../modules/graphics/src/MBG.Graphics.Backend.OpenGL),
 [rendering example](../../examples/MBG.Demo/Program.cs).

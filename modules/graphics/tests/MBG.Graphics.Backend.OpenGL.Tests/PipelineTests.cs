@@ -3,7 +3,7 @@ using MBG.Graphics.Backend.OpenGL.Resources;
 using MBG.Graphics.Pipelines;
 using Xunit;
 
-namespace MBG.Graphics.OpenGL.Tests
+namespace MBG.Graphics.Backend.OpenGL.Tests
 {
     public class PipelineTests
     {

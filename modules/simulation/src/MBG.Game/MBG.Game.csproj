@@ -7,7 +7,8 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\MBG.Core\MBG.Core.csproj" />
+		<ProjectReference Include="..\..\..\foundation\src\MBG.Core\MBG.Core.csproj" />
+		<ProjectReference Include="..\MBG.Engine\MBG.Engine.csproj" />
 	</ItemGroup>
 
 </Project>

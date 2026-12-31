@@ -180,4 +180,4 @@ No square root is required. For arbitrary extreme coordinates, prefer `Circle.Co
 
 Internal `SqrtRaw(UInt128)` estimates the root using `Math.Sqrt((double)value)`, then corrects it with integer comparisons until `r² ≤ value < (r + 1)²`. Floating point supplies the estimate; the final integer root is verified exactly. `Sqrt(Fixed64)` passes `Raw << 32` to this algorithm, retaining Q32.32 result scaling. `Sqrt64Fast` omits this correction.
 
-Source: [Fixed32](../../../src/MBG.Core/Mathematics/FixedPoint/Fixed32.cs), [Fixed64](../../../src/MBG.Core/Mathematics/FixedPoint/Fixed64.cs), [FixedMath](../../../src/MBG.Core/Mathematics/FixedPoint/FixedMath.cs).
+Source: [Fixed32](../../../modules/foundation/src/MBG.Core/Mathematics/FixedPoint/Fixed32.cs), [Fixed64](../../../modules/foundation/src/MBG.Core/Mathematics/FixedPoint/Fixed64.cs), [FixedMath](../../../modules/foundation/src/MBG.Core/Mathematics/FixedPoint/FixedMath.cs).

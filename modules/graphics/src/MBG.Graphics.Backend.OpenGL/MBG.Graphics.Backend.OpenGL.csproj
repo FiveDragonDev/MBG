@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MBG.Graphics\MBG.Graphics.csproj" />
-    <ProjectReference Include="..\MBG.Platform\MBG.Platform.csproj" />
+    <ProjectReference Include="..\..\..\platform\src\MBG.Platform\MBG.Platform.csproj" />
   </ItemGroup>
 
 </Project>
