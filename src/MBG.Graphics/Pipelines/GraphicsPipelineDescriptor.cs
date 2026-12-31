@@ -77,7 +77,7 @@ namespace MBG.Graphics.Pipelines
             if (VertexLayout is null || (Shader is null && (_vertexShader is null || _fragmentShader is null)))
                 throw new InvalidOperationException("A pipeline requires a vertex layout and a shader program.");
 
-            bool ownsShader = Shader is null;
+            bool temporaryProgram = Shader is null;
             var shader = Shader ?? Device.CreateShaderProgram(_vertexShader!, _fragmentShader!);
             
             try
@@ -85,12 +85,11 @@ namespace MBG.Graphics.Pipelines
                 shader.EnsureAvailable();
                 return new(Device, VertexLayout, shader,
                     Device._backend.CreatePipeline(VertexLayout, shader._backend, _blendState, _depthState),
-                    _blendState, _depthState, ownsShader);
+                    _blendState, _depthState);
             }
-            catch
+            finally
             {
-                if (ownsShader) shader.Dispose();
-                throw;
+                if (temporaryProgram) shader.Dispose();
             }
         }
     }

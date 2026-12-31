@@ -19,7 +19,7 @@ namespace MBG.Graphics.Resources.Textures
 
         internal readonly ITexture2DBackend _backend;
 
-        internal Texture2D(GraphicsDevice device, ITexture2DBackend backend) : base(device)
+        internal Texture2D(GraphicsDevice device, ITexture2DBackend backend) : base(device, backend)
         {
             ArgumentNullException.ThrowIfNull(backend);
             _backend = backend;
@@ -42,7 +42,5 @@ namespace MBG.Graphics.Resources.Textures
 
             _backend.Update(data, x, y, width, height);
         }
-
-        protected override void DisposeCore() => _backend.Dispose();
     }
 }

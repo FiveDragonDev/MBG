@@ -21,7 +21,7 @@ namespace MBG.Graphics.Resources.Buffers
 
         internal readonly IBufferBackend _backend;
 
-        internal Buffer(GraphicsDevice device, IBufferBackend backend) : base(device)
+        internal Buffer(GraphicsDevice device, IBufferBackend backend) : base(device, backend)
         {
             ArgumentNullException.ThrowIfNull(backend);
             _backend = backend;
@@ -36,7 +36,5 @@ namespace MBG.Graphics.Resources.Buffers
 
             _backend.Update(data, elementOffset);
         }
-
-        protected override void DisposeCore() => _backend.Dispose();
     }
 }

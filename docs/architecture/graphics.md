@@ -42,20 +42,93 @@ dimensions; skip rendering while minimized. Create a command encoder and call
 Record clear/viewport commands, `SetPipeline`, `SetVertexBuffer(0, buffer)`,
 `SetIndexBuffer(buffer)` and `DrawIndexed(count, offset)`, then `EndRenderPass()`.
 `Finish()` seals the encoder. No rendering executes until `device.Submit(commands)`.
-Each draw captures its bindings. The complete submission is checked for disposed
-resources before backend execution. Command buffers are single-use, including after
+Each draw captures its bindings. Recording retains internal resource lifetimes;
+public disposal after recording does not invalidate submission. Command buffers are single-use, including after
 an execution failure; backend execution is not transactional.
 Call `target.Present()` after successful submission and before the next submission.
 The backend manages surface resizing at frame acquisition, swapchain recreation,
 native command buffers and submission fences as required by its API.
 
-Dispose resources/device before the presentation window. Backend resource disposal
-must defer destruction or wait while native work still references a resource.
-Device disposal must drain outstanding work, including an unfinished frame.
-The frontend disposes remaining pipelines before other resources and the backend last.
-Keep resources alive until submission; recording does not copy buffer contents.
-Pipelines built with `WithVertexShader`/`WithFragmentShader` own their shader program;
-programs passed via `WithShader` remain caller-owned. Calls are single-threaded.
+Dispose resources/device before the presentation window. Calls are single-threaded.
+Use `using` for both encoders and command buffers, including when submission might
+be skipped. Recording retains storage, not a copy of buffer contents or pixels.
+
+### Public disposal and dependencies
+
+Each public wrapper owns one internal lifetime reference. `Dispose` releases that
+owner and permanently rejects new bindings, updates and shader configuration through
+that wrapper. Existing bindings/commands remain valid. Read-only metadata remains
+readable. There are no public reference-count operations and no finalizers making
+native calls.
+
+A pipeline always retains its shader lifetime, independently of the shader wrapper.
+`WithShader` borrows the caller's public program without taking its public ownership.
+Disposing either of two pipelines sharing a program cannot break the other.
+For source-built pipelines the temporary program wrapper releases its owner after
+pipeline creation (or failure). The same dependency rule applies in both cases.
+`GraphicsPipeline.Shader` is removed; use `pipeline.SetTextureSlot(name, slot)` to
+configure the retained program, or create an explicit program for sharing with
+`WithShader`. Sampler configuration is shared program state, not per-pipeline state.
+
+### Recorded work and cancellation
+
+An encoder retains each unique resource once when bound, even across repeated draws.
+`Finish` transfers these references to the command buffer and clears encoder data.
+Disposing an unfinished encoder cancels recording. Disposing an unsubmitted command
+buffer cancels its commands. Both operations are idempotent and clear CPU references.
+Successful submission and partial execution failure are terminal: neither can be
+replayed. CPU delegates are cleared even on failure; resources transfer to native
+retirement. An execution error is rethrown, or aggregated with a retirement error.
+Execution is not transactional; a subsequent submission begins a fresh pass.
+
+Recording validation errors leave the encoder usable (or explicitly disposable).
+Invalid `Finish` does not seal it. Submission preflight errors (foreign device,
+device unavailable, pending presentation) issue no work and do not consume the
+command buffer; fix the precondition and retry, or dispose it. Shutdown cancels it.
+
+### Native retirement and shutdown
+
+`IGraphicsDeviceBackend.RetireSubmission(release)` takes ownership of an exactly-once
+callback after successful **or partial** execution. A backend with asynchronous native
+dependencies queues this callback until safe, on the owning device thread. If it
+throws, it must still invoke or retain the callback. CPU command storage is already
+cleared; this callback owns the transferred resource references. The default releases
+immediately, suitable for synchronous backends or APIs whose deletion preserves
+issued native work. Resource backend `Dispose` is called exactly once when the last
+owner/dependency/recorded/native retention is released; it means eligibility for
+destruction, with physical destruction governed by the backend API.
+
+OpenGL releases submission references immediately after CPU execution ends, including
+on failure. GL knows about already issued draws and preserves their required storage
+after `glDelete*`, but knows nothing about a deferred CPU stream: encoder and command
+buffer references protect that stream. At zero references deletion runs on the owner
+thread with the context made current, invalidating VAO/binding caches first. There are
+no per-resource fences, frame-delay heuristics or retirement queues for OpenGL.
+`Present` is not GPU completion. Shutdown uses `glFinish`.
+
+Device shutdown first rejects new work, cancels registered unfinished encoders and
+unsubmitted buffers (including objects forgotten by the caller), then calls backend
+`WaitIdle` to drain native work and retirement callbacks, releases remaining public
+owners, and disposes the backend last. Dependency references enforce pipeline-before-
+shader destruction regardless of registry iteration order. Registries track shutdown
+and diagnostics without adding reference counts. Recoverable cleanup exceptions are
+collected while remaining cleanup proceeds, then reported as an aggregate. Backends
+must likewise finish their cleanup and retirement callbacks when reporting errors.
+After shutdown wrappers report `IsDisposed`; operational calls throw, while repeated
+`Dispose` is harmless. No automatic GC cleanup is promised before device shutdown.
+
+| Transition | Retention / terminal state |
+| --- | --- |
+| Resource creation | One public owner |
+| Pipeline creation | One shader dependency per pipeline |
+| First bind in encoder | One reference per unique resource |
+| Public Dispose | Owner released; new use forbidden |
+| Finish | Encoder references transferred to command buffer |
+| Encoder/buffer cancellation | CPU data cleared; references released |
+| Submit / partial failure | Single-use terminal; CPU data cleared; references transferred to backend retirement |
+| Retirement callback | Native-work references released |
+| Last reference released | Backend resource Dispose exactly once; API controls physical deletion |
+| Device Dispose | Cancel, drain, release owners, dispose backend; aggregate errors |
 
 `BlendState.AlphaBlend` uses straight alpha (source alpha / one minus source alpha
 for RGB, one / one minus source alpha for alpha). Opaque disables blending.
@@ -174,7 +247,7 @@ checked in the same way as buffers. Native size and slot limits are backend chec
 ```csharp
 using var texture = device.CreateTexture2D(1, 1, TextureFormat.RGBA8,
     new byte[] { 255, 255, 255, 255 }, TextureFilter.Nearest);
-pipeline.Shader.SetTextureSlot("image", 0);
+pipeline.SetTextureSlot("image", 0);
 // Inside the render pass, with pipeline and buffers bound:
 encoder.SetTexture(0, texture);
 encoder.DrawIndexed(indexCount);
@@ -217,8 +290,8 @@ rejects any nonzero divisor.
 
 The encoder stores ordered backend callbacks and a set of referenced resources.
 `SetPipeline` and buffer bindings update encoder state; each draw records the
-current bindings. `Finish()` copies commands and references into a command buffer
-and prevents further recording. Buffer contents remain live until submission.
+current bindings. `Finish()` transfers retention to a command buffer, clears encoder
+storage and prevents further recording. Buffer contents remain live until submission.
 Target dimensions are captured at `BeginRenderPass`, so resize before recording.
 
 ### OpenGL context and state ownership
@@ -273,14 +346,12 @@ demo workflow for three frames and exits, for a bounded desktop smoke check.
 `dotnet test tests/MBG.Graphics.OpenGL.Tests` validates options and actual-context
 acceptance (including rejection of version fallback) without native initialization.
 
-## Next lifetime stage (not implemented)
+## Lifetime verification
 
-Ownership remains unchanged. A future lifetime redesign needs explicit internal
-recorded/submitted resource retention, submission completion tracking (fences or
-serials), deferred destruction, and a defined shutdown/drain policy. Resource
-identity/generation must remain distinct from reusable native handles. Decisions
-about disposing resources after recording, failed submissions and pipeline-owned
-shaders must be made together; no public AddRef/Release is introduced here.
+Fake-backend tests count physical destruction and reject use-after-free during draws.
+They cover public disposal before submission, dependency sharing, unique retention,
+Finish transfer, cancellation, repeated Dispose/Submit, partial execution errors,
+delayed native retirement and shutdown with forgotten work and cleanup failures.
 
 Source: [frontend](../../src/MBG.Graphics),
 [OpenGL implementation](../../src/MBG.Graphics.Backend.OpenGL),

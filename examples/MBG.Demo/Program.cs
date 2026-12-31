@@ -126,7 +126,7 @@ namespace MBG.Demo
                 .WithDepthState(DepthState.Disabled)
                 .Build();
 
-            pipeline.Shader.SetTextureSlot("uTexture", 0);
+            pipeline.SetTextureSlot("uTexture", 0);
 
             while (true)
             {
@@ -145,7 +145,7 @@ namespace MBG.Demo
                 var renderTarget = device.PresentationTarget;
                 renderTarget.Resize(width, height);
 
-                var encoder = device.CreateCommandEncoder();
+                using var encoder = device.CreateCommandEncoder();
 
                 encoder.BeginRenderPass(renderTarget);
                 encoder.Clear(0, 0, 0);
@@ -159,7 +159,8 @@ namespace MBG.Demo
                 encoder.DrawIndexed(indices.Length);
                 encoder.EndRenderPass();
 
-                device.Submit(encoder.Finish());
+                using (var commands = encoder.Finish())
+                    device.Submit(commands);
 
                 renderTarget.Present(PresentMode.VSync);
             }

@@ -6,13 +6,15 @@ namespace MBG.Graphics.Resources
     {
         public GraphicsDevice Device { get; }
 
-        public bool IsDisposed { get; private set; }
+        public bool IsDisposed => Lifetime.OwnerReleased || Device.IsDisposed;
 
-        internal GraphicsResource(GraphicsDevice device)
+        internal ResourceLifetime Lifetime { get; }
+
+        internal GraphicsResource(GraphicsDevice device, IDisposable backend, params ResourceLifetime[] dependencies)
         {
             ArgumentNullException.ThrowIfNull(device);
             Device = device;
-            device.Register(this);
+            Lifetime = new(device, backend, dependencies);
         }
 
         internal void EnsureAvailable()
@@ -21,17 +23,13 @@ namespace MBG.Graphics.Resources
             Device.EnsureAvailable();
         }
 
-        protected abstract void DisposeCore();
-
         public void Dispose()
         {
             if (IsDisposed) return;
             
             Device.EnsureAvailable();
             
-            DisposeCore();
-            IsDisposed = true;
-            Device.Unregister(this);
+            Lifetime.ReleaseOwner();
 
             GC.SuppressFinalize(this);
         }

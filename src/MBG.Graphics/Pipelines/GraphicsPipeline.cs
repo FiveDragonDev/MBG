@@ -10,26 +10,26 @@ namespace MBG.Graphics.Pipelines
         internal readonly IGraphicsPipelineBackend Backend;
 
         public VertexLayout VertexLayout { get; }
-        public ShaderProgram Shader { get; }
         public BlendState BlendState { get; }
         public DepthState DepthState { get; }
 
-        private readonly bool _ownsShader;
+        private readonly IShaderProgramBackend _shader;
 
         internal GraphicsPipeline(GraphicsDevice device, VertexLayout layout, ShaderProgram shader,
-            IGraphicsPipelineBackend backend, BlendState blendState, DepthState depthState, bool ownsShader) : base(device)
+            IGraphicsPipelineBackend backend, BlendState blendState, DepthState depthState) : base(device, backend, shader.Lifetime)
         {
             Backend = backend;
             VertexLayout = layout;
-            Shader = shader;
+            _shader = shader._backend;
             BlendState = blendState;
             DepthState = depthState;
-            _ownsShader = ownsShader;
         }
-        protected override void DisposeCore()
+        public void SetTextureSlot(string name, int slot)
         {
-            Backend.Dispose();
-            if (_ownsShader) Shader.Dispose();
+            EnsureAvailable();
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentOutOfRangeException.ThrowIfNegative(slot);
+            _shader.SetTextureSlot(name, slot);
         }
     }
 }

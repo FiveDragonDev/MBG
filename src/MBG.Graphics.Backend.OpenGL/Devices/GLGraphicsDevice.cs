@@ -439,14 +439,27 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             _debugCallback = null;
         }
 
+        void IGraphicsDeviceBackend.WaitIdle()
+        {
+            MakeCurrent();
+            GL.Finish();
+        }
+
         void IDisposable.Dispose()
         {
             if (_disposed) return;
             MakeCurrent();
-            GL.Finish();
-            DetachDebugOutput();
-            GL.DeleteVertexArray(_vertexArray);
-            _disposed = true;
+
+            List<Exception> errors = [];
+            try
+            {
+                try { GL.Finish(); } catch (Exception error) { errors.Add(error); }
+                try { DetachDebugOutput(); } catch (Exception error) { errors.Add(error); }
+                try { GL.DeleteVertexArray(_vertexArray); } catch (Exception error) { errors.Add(error); }
+            }
+            finally { _disposed = true; }
+
+            if (errors.Count != 0) throw new AggregateException(errors);
         }
     }
 }

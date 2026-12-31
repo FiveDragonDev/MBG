@@ -18,7 +18,8 @@ namespace MBG.Graphics.Devices
 
         internal readonly IGraphicsDeviceBackend _backend;
 
-        private readonly HashSet<GraphicsResource> _resources = [];
+        private readonly HashSet<ResourceLifetime> _resources = [];
+        private readonly HashSet<IDisposable> _work = [];
 
         /// <summary>Takes ownership of the supplied backend.</summary>
         public GraphicsDevice(IGraphicsDeviceBackend backend)
@@ -95,8 +96,11 @@ namespace MBG.Graphics.Devices
             PresentationTarget.MarkSubmitted();
         }
 
-        internal void Register(GraphicsResource resource) => _resources.Add(resource);
-        internal void Unregister(GraphicsResource resource) => _resources.Remove(resource);
+        internal void Register(ResourceLifetime resource) => _resources.Add(resource);
+        internal void Unregister(ResourceLifetime resource) => _resources.Remove(resource);
+
+        internal void RegisterWork(IDisposable work) => _work.Add(work);
+        internal void UnregisterWork(IDisposable work) => _work.Remove(work);
 
         internal void EnsureAvailable()
         {
@@ -111,12 +115,13 @@ namespace MBG.Graphics.Devices
 
             EnsureAvailable();
 
-            foreach (var resource in _resources.OfType<GraphicsPipeline>().ToArray()) resource.Dispose();
-            foreach (var resource in _resources.ToArray()) resource.Dispose();
-            
-            _backend.Dispose();
-            
             IsDisposed = true;
+            Cleanup.Run([
+                .. _work.ToArray().Select<IDisposable, Action>(work => work.Dispose),
+                _backend.WaitIdle,
+                () => Cleanup.Run(_resources.ToArray().Select<ResourceLifetime, Action>(resource => resource.ReleaseOwner)),
+                _backend.Dispose,
+            ]);
         }
     }
 }

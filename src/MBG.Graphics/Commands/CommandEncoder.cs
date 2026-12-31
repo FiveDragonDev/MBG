@@ -8,10 +8,10 @@ using MBG.Graphics.Resources.Textures;
 
 namespace MBG.Graphics.Commands
 {
-    public sealed class CommandEncoder
+    public sealed class CommandEncoder : IDisposable
     {
         private readonly List<Action<IRenderCommandBackend>> _commands = [];
-        private readonly HashSet<GraphicsResource> _resources = [];
+        private readonly HashSet<ResourceLifetime> _resources = [];
 
         private readonly GraphicsDevice _device;
 
@@ -23,7 +23,11 @@ namespace MBG.Graphics.Commands
 
         private IndexFormat _indexFormat;
 
-        internal CommandEncoder(GraphicsDevice device) => _device = device;
+        internal CommandEncoder(GraphicsDevice device)
+        {
+            _device = device;
+            device.RegisterWork(this);
+        }
 
         public void BeginRenderPass(PresentationTarget target)
         {
@@ -44,7 +48,6 @@ namespace MBG.Graphics.Commands
         {
             EnsurePass();
             Track(pipeline);
-            Track(pipeline.Shader);
             _pipeline = pipeline;
         }
 
@@ -134,8 +137,29 @@ namespace MBG.Graphics.Commands
         {
             EnsureRecording();
             if (_inPass || !_hasPass) throw new InvalidOperationException("Record and end a render pass before finishing.");
+            var result = new CommandBuffer(_device, [.. _commands], [.. _resources]);
+            _resources.Clear(); // Transfer, not another retention.
+            Close();
+            return result;
+        }
+
+        private void Close()
+        {
             _finished = true;
-            return new(_device, [.. _commands], [.. _resources]);
+            _commands.Clear();
+            _pipeline = null;
+            _vertices = _indices = null;
+            _device.UnregisterWork(this);
+        }
+
+        public void Dispose()
+        {
+            if (_finished) return;
+            if (!_device.IsDisposed) _device.EnsureAvailable();
+            var resources = _resources.ToArray();
+            _resources.Clear();
+            Close();
+            Cleanup.Run(resources.Select<ResourceLifetime, Action>(r => r.Release));
         }
 
         private void EnsureRecording()
@@ -154,7 +178,7 @@ namespace MBG.Graphics.Commands
             ArgumentNullException.ThrowIfNull(resource);
             if (resource.Device != _device) throw new ArgumentException("Resource belongs to another device.");
             resource.EnsureAvailable();
-            _resources.Add(resource);
+            if (_resources.Add(resource.Lifetime)) resource.Lifetime.Retain();
         }
     }
 }

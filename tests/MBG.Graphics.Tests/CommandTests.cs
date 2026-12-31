@@ -21,21 +21,40 @@ namespace MBG.Graphics.Tests
             public IndexFormat LastIndexFormat { get; private set; }
 
             public bool FailClear { get; set; }
+            public bool DelayRetirement { get; set; }
+            public bool FailDispose { get; set; }
+            public List<FakeResource> Resources { get; } = [];
+            public bool Disposed { get; private set; }
+
+            private readonly List<Action> _retirements = [];
+            
+            public void RetireSubmission(Action release)
+            {
+                if (DelayRetirement) _retirements.Add(release);
+                else release();
+            }
+            public void WaitIdle()
+            {
+                Events.Add("idle");
+                var callbacks = _retirements.ToArray();
+                _retirements.Clear();
+                foreach (var callback in callbacks) callback();
+            }
 
             public void ValidateAccess() { }
 
             public bool SupportsShaderFormat(ShaderCodeFormat format) => true;
 
             public IBufferBackend CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> data) where T : unmanaged =>
-                new FakeBuffer(usage, data.Length, Unsafe.SizeOf<T>());
+                Track(new FakeBuffer(usage, data.Length, Unsafe.SizeOf<T>()));
 
             public ITexture2DBackend CreateTexture2D(int width, int height, TextureFormat format, ReadOnlySpan<byte> data,
-                TextureFilter filter, TextureAddressMode addressMode) => new FakeTexture(width, height, format);
+                TextureFilter filter, TextureAddressMode addressMode) => Track(new FakeTexture(width, height, format));
 
-            public IShaderProgramBackend CreateShaderProgram(ShaderCode vertex, ShaderCode fragment) => new FakeShader();
+            public IShaderProgramBackend CreateShaderProgram(ShaderCode vertex, ShaderCode fragment) => Track(new FakeShader());
 
             public IGraphicsPipelineBackend CreatePipeline(VertexLayout layout, IShaderProgramBackend shader,
-                BlendState blendState, DepthState depthState) => new FakePipeline();
+                BlendState blendState, DepthState depthState) => Track(new FakePipeline((FakeShader)shader));
 
             public void BeginFrame(int width, int height) => Events.Add($"begin:{width}:{height}");
             public void EndFrame() => Events.Add("end");
@@ -47,11 +66,18 @@ namespace MBG.Graphics.Tests
             }
 
             public void SetViewport(int x, int y, int width, int height) => Events.Add("viewport");
-            public void SetTexture(int slot, ITexture2DBackend? texture) => Events.Add(texture is null ? "texture:null" : "texture:set");
+            public void SetTexture(int slot, ITexture2DBackend? texture)
+            {
+                if (texture is FakeResource resource) resource.CheckAlive();
+                Events.Add(texture is null ? "texture:null" : "texture:set");
+            }
 
             public void DrawIndexed(IGraphicsPipelineBackend pipeline, IBufferBackend vertices, IBufferBackend indices,
                 int indexCount, int indexOffset, IndexFormat indexFormat)
             {
+                ((FakePipeline)pipeline).CheckDependencies();
+                ((FakeResource)vertices).CheckAlive();
+                ((FakeResource)indices).CheckAlive();
                 Events.Add($"draw:{indexCount}:{indexOffset}");
                 DrawVertices.Add(vertices);
                 LastIndexFormat = indexFormat;
@@ -59,10 +85,30 @@ namespace MBG.Graphics.Tests
 
             public void Present(PresentMode mode) => Events.Add("present");
 
-            public void Dispose() { }
+            private T Track<T>(T resource) where T : FakeResource
+            {
+                Resources.Add(resource);
+                resource.FailDispose = FailDispose;
+                return resource;
+            }
+
+            public void Dispose() => Disposed = true;
         }
 
-        private sealed class FakeBuffer(BufferUsage usage, int count, int size) : IBufferBackend
+        private abstract class FakeResource : IDisposable
+        {
+            public int Deletions { get; private set; }
+            public bool FailDispose { get; set; }
+
+            public void CheckAlive() => Assert.Equal(0, Deletions);
+            public void Dispose()
+            {
+                Assert.Equal(0, Deletions++);
+                if (FailDispose) throw new InvalidOperationException("Injected deletion failure.");
+            }
+        }
+
+        private sealed class FakeBuffer(BufferUsage usage, int count, int size) : FakeResource, IBufferBackend
         {
             public int ByteSize => count * size;
             public int ElementCount => count;
@@ -70,9 +116,8 @@ namespace MBG.Graphics.Tests
 
             public void Update<T>(ReadOnlySpan<T> data, int elementOffset = 0) where T : unmanaged { }
 
-            public void Dispose() { }
         }
-        private sealed class FakeTexture(int width, int height, TextureFormat format) : ITexture2DBackend
+        private sealed class FakeTexture(int width, int height, TextureFormat format) : FakeResource, ITexture2DBackend
         {
             public int Width => width;
             public int Height => height;
@@ -80,20 +125,213 @@ namespace MBG.Graphics.Tests
 
             public void Update(ReadOnlySpan<byte> data, int x, int y, int width, int height) { }
 
-            public void Dispose() { }
         }
-        private sealed class FakeShader : IShaderProgramBackend
+        private sealed class FakeShader : FakeResource, IShaderProgramBackend
         {
             public void SetTextureSlot(string name, int slot) { }
-            public void Dispose() { }
         }
-        private sealed class FakePipeline : IGraphicsPipelineBackend
+        private sealed class FakePipeline(FakeShader shader) : FakeResource, IGraphicsPipelineBackend
         {
-            public void Dispose() { }
+            public void CheckDependencies() { CheckAlive(); shader.CheckAlive(); }
         }
 
         private static readonly ShaderCode Code = ShaderCode.FromSource(ShaderCodeFormat.Glsl, "fake");
         private static readonly VertexLayout Layout = VertexLayout.For<float>(new VertexAttribute(0, 0, VertexFormat.F32));
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void RecordedResourcesSurvivePublicDisposalAndRetireExactlyOnce(bool delayed, bool fail)
+        {
+            var backend = new FakeBackend { DelayRetirement = delayed, FailClear = fail };
+            using var device = new GraphicsDevice(backend);
+            var shader = device.CreateShaderProgram(Code, Code);
+            var pipeline = device.CreateGraphicsPipeline().WithShader(shader).WithLayout(Layout).Build();
+            shader.Dispose();
+            var vertices = device.CreateBuffer<float>(BufferUsage.Vertex, [0]);
+            var indices = device.CreateBuffer<ushort>(BufferUsage.Index, [0]);
+            var texture = device.CreateTexture2D(1, 1, TextureFormat.R8);
+            device.PresentationTarget.Resize(1, 1);
+            using var encoder = device.CreateCommandEncoder();
+            encoder.BeginRenderPass(device.PresentationTarget);
+            encoder.SetPipeline(pipeline);
+            encoder.SetVertexBuffer(0, vertices);
+            encoder.SetIndexBuffer(indices);
+            encoder.SetTexture(0, texture);
+            encoder.DrawIndexed(1);
+            encoder.DrawIndexed(1);
+            pipeline.Dispose();
+            vertices.Dispose();
+            indices.Dispose();
+            texture.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => encoder.SetVertexBuffer(0, vertices));
+            Assert.Throws<ObjectDisposedException>(() => encoder.SetTexture(0, texture));
+            Assert.Throws<ObjectDisposedException>(() => encoder.SetPipeline(pipeline));
+            Assert.Throws<ObjectDisposedException>(() => vertices.Update([1]));
+            Assert.Throws<ObjectDisposedException>(() => texture.Update([1]));
+            Assert.Throws<ObjectDisposedException>(() => shader.SetTextureSlot("image", 0));
+            encoder.Clear(0, 0, 0); // Failure after draws have already issued work.
+            encoder.EndRenderPass();
+            using var commands = encoder.Finish();
+            encoder.Dispose();
+            Assert.All(backend.Resources, r => Assert.Equal(0, r.Deletions));
+            if (fail) Assert.Throws<InvalidOperationException>(() => device.Submit(commands));
+            else device.Submit(commands);
+            Assert.Equal(2, backend.DrawVertices.Count);
+            commands.Dispose();
+            commands.Dispose();
+            Assert.Throws<InvalidOperationException>(() => device.Submit(commands));
+            Assert.All(backend.Resources, r => Assert.Equal(delayed ? 0 : 1, r.Deletions));
+            backend.WaitIdle();
+            Assert.All(backend.Resources, r => Assert.Equal(1, r.Deletions));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CancellationAndFinishTransferReleaseUniqueRetention(bool finish)
+        {
+            var backend = new FakeBackend();
+            using var device = new GraphicsDevice(backend);
+            var texture = device.CreateTexture2D(1, 1, TextureFormat.R8);
+            device.PresentationTarget.Resize(1, 1);
+            var encoder = device.CreateCommandEncoder();
+            encoder.BeginRenderPass(device.PresentationTarget);
+            encoder.SetTexture(0, texture);
+            encoder.SetTexture(1, texture);
+            texture.Dispose();
+            Assert.Empty(backend.Events);
+            if (finish)
+            {
+                encoder.EndRenderPass();
+                var commands = encoder.Finish();
+                encoder.Dispose();
+                Assert.Equal(0, backend.Resources[0].Deletions);
+                commands.Dispose();
+                commands.Dispose();
+                Assert.Throws<InvalidOperationException>(() => device.Submit(commands));
+            }
+            encoder.Dispose();
+            encoder.Dispose();
+            Assert.Equal(1, backend.Resources[0].Deletions);
+            Assert.Empty(backend.Events);
+        }
+
+        [Fact]
+        public void SharedShaderAndTemporaryShaderHaveDependencyOwnership()
+        {
+            var backend = new FakeBackend();
+            using var device = new GraphicsDevice(backend);
+            var shader = device.CreateShaderProgram(Code, Code);
+            var first = device.CreateGraphicsPipeline().WithShader(shader).WithLayout(Layout).Build();
+            var second = device.CreateGraphicsPipeline().WithShader(shader).WithLayout(Layout).Build();
+            first.Dispose();
+            shader.SetTextureSlot("image", 0); // First pipeline did not take caller ownership.
+            shader.Dispose();
+            second.SetTextureSlot("image", 0);
+            ((FakePipeline)backend.Resources[2]).CheckDependencies();
+            Assert.Equal(0, backend.Resources[0].Deletions);
+            using (var vertices = device.CreateBuffer<float>(BufferUsage.Vertex, [0]))
+            using (var indices = device.CreateBuffer<ushort>(BufferUsage.Index, [0]))
+            using (var encoder = device.CreateCommandEncoder())
+            {
+                device.PresentationTarget.Resize(1, 1);
+                encoder.BeginRenderPass(device.PresentationTarget);
+                encoder.SetPipeline(second);
+                encoder.SetVertexBuffer(0, vertices);
+                encoder.SetIndexBuffer(indices);
+                encoder.DrawIndexed(1);
+                encoder.EndRenderPass();
+                using var commands = encoder.Finish();
+                device.Submit(commands);
+                Assert.Single(backend.DrawVertices);
+            }
+            second.Dispose();
+            var temporary = device.CreateGraphicsPipeline().WithVertexShader(Code).WithFragmentShader(Code).WithLayout(Layout).Build();
+            temporary.SetTextureSlot("image", 0);
+            temporary.Dispose();
+            Assert.All(backend.Resources, r => Assert.Equal(1, r.Deletions));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ShutdownCancelsForgottenWorkAndContinuesCleanup(bool fail)
+        {
+            var backend = new FakeBackend { FailDispose = fail };
+            var device = new GraphicsDevice(backend);
+            var texture = device.CreateTexture2D(1, 1, TextureFormat.R8);
+            var shader = device.CreateShaderProgram(Code, Code);
+            var pipeline = device.CreateGraphicsPipeline().WithShader(shader).WithLayout(Layout).Build();
+            device.PresentationTarget.Resize(1, 1);
+            var encoder = device.CreateCommandEncoder();
+            encoder.BeginRenderPass(device.PresentationTarget);
+            encoder.SetTexture(0, texture);
+            encoder.SetPipeline(pipeline);
+            var finished = device.CreateCommandEncoder();
+            finished.BeginRenderPass(device.PresentationTarget);
+            finished.SetTexture(0, texture);
+            finished.EndRenderPass();
+            var commands = finished.Finish();
+            if (fail) Assert.Throws<AggregateException>(device.Dispose);
+            else device.Dispose();
+            Assert.True(backend.Disposed);
+            Assert.True(texture.IsDisposed);
+            Assert.All(backend.Resources, r => Assert.Equal(1, r.Deletions));
+            Assert.Throws<ObjectDisposedException>(() => encoder.Clear(0, 0, 0));
+            Assert.Throws<ObjectDisposedException>(() => device.Submit(commands));
+            Assert.Throws<ObjectDisposedException>(() => pipeline.SetTextureSlot("image", 0));
+            texture.Dispose();
+            encoder.Dispose();
+            commands.Dispose();
+            device.Dispose();
+        }
+
+        [Fact]
+        public void ShutdownDrainsSubmittedNativeRetentionBeforeBackendDisposal()
+        {
+            var backend = new FakeBackend { DelayRetirement = true };
+            var device = new GraphicsDevice(backend);
+            var texture = device.CreateTexture2D(1, 1, TextureFormat.R8);
+            device.PresentationTarget.Resize(1, 1);
+            using var encoder = device.CreateCommandEncoder();
+            encoder.BeginRenderPass(device.PresentationTarget);
+            encoder.SetTexture(0, texture);
+            encoder.EndRenderPass();
+            using var commands = encoder.Finish();
+            texture.Dispose();
+            device.Submit(commands);
+            Assert.Equal(0, backend.Resources[0].Deletions);
+            device.Dispose();
+            Assert.Equal(1, backend.Resources[0].Deletions);
+            Assert.True(backend.Disposed);
+        }
+
+        [Fact]
+        public void SubmissionPreflightFailureDoesNotConsumeRecordedWork()
+        {
+            var backend = new FakeBackend();
+            using var device = new GraphicsDevice(backend);
+            device.PresentationTarget.Resize(1, 1);
+            using var first = device.CreateCommandEncoder();
+            first.BeginRenderPass(device.PresentationTarget);
+            first.EndRenderPass();
+            using var firstCommands = first.Finish();
+            device.Submit(firstCommands);
+            using var second = device.CreateCommandEncoder();
+            var texture = device.CreateTexture2D(1, 1, TextureFormat.R8);
+            second.BeginRenderPass(device.PresentationTarget);
+            second.SetTexture(0, texture);
+            second.EndRenderPass();
+            using var commands = second.Finish();
+            texture.Dispose();
+            Assert.Throws<InvalidOperationException>(() => device.Submit(commands));
+            Assert.Equal(0, backend.Resources[0].Deletions);
+            device.PresentationTarget.Present();
+            device.Submit(commands);
+            Assert.Equal(1, backend.Resources[0].Deletions);
+        }
 
         [Fact]
         public void RecordingIsDeferredAndDrawsCaptureBindingsInOrder()
@@ -221,7 +459,7 @@ namespace MBG.Graphics.Tests
         }
 
         [Fact]
-        public void DisposedResourcesAreCheckedBeforeAnyExecution()
+        public void DisposedResourcesRemainAvailableToRecordedWork()
         {
             FakeBackend backend = new();
             using GraphicsDevice device = new(backend);
@@ -240,8 +478,8 @@ namespace MBG.Graphics.Tests
             
             texture.Dispose();
             
-            Assert.Throws<ObjectDisposedException>(() => device.Submit(commands));
-            Assert.Empty(backend.Events);
+            device.Submit(commands);
+            Assert.Contains("texture:set", backend.Events);
             device.Dispose();
             
             Assert.Throws<ObjectDisposedException>(() => device.CreateCommandEncoder());

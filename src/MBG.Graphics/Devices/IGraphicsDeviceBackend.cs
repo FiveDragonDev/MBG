@@ -26,6 +26,15 @@ namespace MBG.Graphics.Devices
         void Present(PresentMode mode);
 
         void ValidateAccess();
+        /// <summary>Takes ownership of release, including after partial execution. Invoke exactly once
+        /// on the device thread when native work no longer needs frontend retention. An implementation
+        /// that throws must still invoke or retain the callback. OpenGL can release immediately:
+        /// GL deletion preserves objects needed by already issued commands.</summary>
+        void RetireSubmission(Action release) => release();
+
+        /// <summary>Drain native work and all retirement callbacks on the device thread, including
+        /// failed/unfinished submissions. Called before shutdown releases resource owners.</summary>
+        void WaitIdle() { }
         bool SupportsShaderFormat(ShaderCodeFormat format);
     }
 }

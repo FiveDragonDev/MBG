@@ -11,7 +11,7 @@ namespace MBG.Graphics.Resources.Shaders
     {
         internal readonly IShaderProgramBackend _backend;
 
-        internal ShaderProgram(GraphicsDevice device, IShaderProgramBackend backend) : base(device) => _backend = backend;
+        internal ShaderProgram(GraphicsDevice device, IShaderProgramBackend backend) : base(device, backend) => _backend = backend;
 
         /// <summary>Assigns a named shader texture input to a slot. Configure before submission.</summary>
         public void SetTextureSlot(string name, int slot)
@@ -21,7 +21,5 @@ namespace MBG.Graphics.Resources.Shaders
             ArgumentOutOfRangeException.ThrowIfNegative(slot);
             _backend.SetTextureSlot(name, slot);
         }
-
-        protected override void DisposeCore() => _backend.Dispose();
     }
 }
