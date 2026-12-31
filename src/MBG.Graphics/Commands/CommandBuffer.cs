@@ -20,6 +20,7 @@ namespace MBG.Graphics.Commands
         internal void Execute(IRenderCommandBackend backend)
         {
             if (_terminal) throw new InvalidOperationException("A command buffer can only be submitted once and must not be disposed.");
+            _storage!.ValidatePresentation();
             _terminal = true;
 
             var storage = _storage!;
@@ -31,7 +32,12 @@ namespace MBG.Graphics.Commands
             {
                 storage.Execute(backend);
             }
-            catch (Exception error) { executionError = error; }
+            catch (Exception error)
+            {
+                executionError = error;
+                try { backend.AbortSubmission(); }
+                catch (Exception abortError) { executionError = new AggregateException(error, abortError); }
+            }
             finally { storage.ReturnCommands(); }
 
             if (executionError is not null)

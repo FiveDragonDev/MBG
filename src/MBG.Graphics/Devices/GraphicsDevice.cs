@@ -15,8 +15,6 @@ namespace MBG.Graphics.Devices
     {
         public GraphicsDeviceInformation? Information => _backend.Information;
 
-        public PresentationTarget PresentationTarget { get; }
-
         public bool IsDisposed { get; private set; }
 
         internal readonly IGraphicsDeviceBackend _backend;
@@ -30,7 +28,6 @@ namespace MBG.Graphics.Devices
             ArgumentNullException.ThrowIfNull(backend);
 
             _backend = backend;
-            PresentationTarget = new(this);
         }
 
         public Buffer<T> CreateBuffer<T>(BufferUsage usage, ReadOnlySpan<T> initialData,
@@ -85,7 +82,10 @@ namespace MBG.Graphics.Devices
             if (!data.IsEmpty && data.Length != byteSize)
                 throw new ArgumentException("Data size must match the texture size.", nameof(data));
 
-            return new(this, _backend.CreateTexture2D(description, data));
+            if (description.Usage == 0 || (description.Usage & ~(TextureUsage.Sampled | TextureUsage.RenderTarget)) != 0)
+                throw new ArgumentOutOfRangeException(nameof(description));
+
+            return new(this, _backend.CreateTexture2D(description, data), description.Usage);
         }
 
         public bool SupportsShaderFormat(ShaderCodeFormat format)
@@ -106,7 +106,7 @@ namespace MBG.Graphics.Devices
             return new(this, _backend.CreateShaderProgram(vertex, fragment));
         }
 
-        public GraphicsPipelineDescriptor CreateGraphicsPipeline()
+        public GraphicsPipelineBuilder CreateGraphicsPipeline()
         {
             EnsureAvailable();
             return new(this);
@@ -118,16 +118,46 @@ namespace MBG.Graphics.Devices
             return new(this);
         }
 
+        public GraphicsPipeline CreateGraphicsPipeline(GraphicsPipelineDescription description)
+        {
+            EnsureAvailable();
+            ArgumentNullException.ThrowIfNull(description);
+            description.Validate(Information);
+
+            if (description.Shader is { } borrowed && borrowed.Device != this)
+                throw new ArgumentException("Shader belongs to another device.", nameof(description));
+
+            var shader = description.Shader ?? CreateShaderProgram(description.VertexShader!, description.FragmentShader!);
+            try
+            {
+                shader.EnsureAvailable();
+                var backend = _backend.CreatePipeline(description, shader._backend);
+
+                try
+                {
+                    return new(this, description, shader, backend);
+                }
+                catch
+                {
+                    backend.Dispose();
+                    throw;
+                }
+            }
+            finally
+            {
+                if (description.Shader is null)
+                    shader.Dispose();
+            }
+        }
+
         public void Submit(CommandBuffer commands)
         {
             EnsureAvailable();
             ArgumentNullException.ThrowIfNull(commands);
 
             if (commands.Device != this) throw new ArgumentException("Command buffer belongs to another device.", nameof(commands));
-        
-            PresentationTarget.EnsureReadyToSubmit();
+
             commands.Execute(_backend.Commands);
-            PresentationTarget.MarkSubmitted();
         }
 
         internal void Register(ResourceLifetime resource) => _resources.Add(resource);

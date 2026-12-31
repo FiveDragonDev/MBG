@@ -2,15 +2,16 @@ using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Textures;
+using MBG.Graphics.Rendering;
 
 namespace MBG.Graphics.Commands
 {
     public interface IRenderCommandBackend
     {
-        /// <summary>Activates native execution and begins a frame with all texture slots unbound.
-        /// Commands through EndFrame execute synchronously without intervening application callbacks.</summary>
-        void BeginFrame(int width, int height);
-        void EndFrame();
+        void BeginRenderPass(RenderPassDescription description, ITexture2DBackend? color, ITexture2DBackend? depth, int width, int height);
+        void EndRenderPass();
+
+        void AbortSubmission() { }
 
         void Clear(float red, float green, float blue, float alpha);
         void SetViewport(int x, int y, int width, int height);

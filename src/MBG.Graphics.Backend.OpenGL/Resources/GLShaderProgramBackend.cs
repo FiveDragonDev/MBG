@@ -1,6 +1,7 @@
 ﻿using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Backend.OpenGL.Devices;
 using OpenTK.Graphics.OpenGL4;
+using MBG.Graphics.Pipelines;
 
 namespace MBG.Graphics.Backend.OpenGL.Resources
 {
@@ -49,16 +50,30 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
 
         public void Use() => _device.UseProgram(_handle);
 
-        public void SetTextureSlot(string name, int slot)
+        internal GLBindingLayout Resolve(PipelineLayout layout)
         {
-            if ((uint)slot >= (uint)_device.MaxTextureSlots)
-                throw new ArgumentOutOfRangeException(nameof(slot), "Texture slot exceeds the device limit.");
             _device.MakeCurrent();
-            int location = GL.GetUniformLocation(_handle, name);
-            if (location < 0) throw new ArgumentException("Shader input was not found or is inactive.", nameof(name));
-            Use();
-            GL.Uniform1(location, slot);
+            GL.GetProgram(_handle, GetProgramParameterName.ActiveUniforms, out int count);
+            List<GLTextureInput> inputs = [];
+            for (int i = 0; i < count; i++)
+            {
+                string name = GL.GetActiveUniform(_handle, i, out int size, out ActiveUniformType type);
+                if (!type.ToString().Contains("Sampler", StringComparison.Ordinal)) continue;
+                inputs.Add(new(name, GL.GetUniformLocation(_handle, name),
+                    type == ActiveUniformType.Sampler2D && size == 1 && !name.Contains('[')));
+            }
+            return new(layout, inputs, _device.MaxTextureSlots);
         }
+
+        internal void Use(GLBindingLayout layout)
+        {
+            Use();
+            // Uniform values belong to the program. Reapply the complete mapping for every draw,
+            // including A -> B -> A pipelines sharing this program. No global pipeline cache.
+            layout.Apply(SetUniform);
+        }
+
+        private static void SetUniform(int location, int slot) => GL.Uniform1(location, slot);
 
         private static int CompileShader(ShaderType type, string src)
         {

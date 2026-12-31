@@ -16,13 +16,15 @@ namespace MBG.Graphics.Resources.Textures
         public int Width => _backend.Width;
         public int Height => _backend.Height;
         public TextureFormat Format => _backend.Format;
+        public TextureUsage Usage { get; }
 
         internal readonly ITexture2DBackend _backend;
 
-        internal Texture2D(GraphicsDevice device, ITexture2DBackend backend) : base(device, backend)
+        internal Texture2D(GraphicsDevice device, ITexture2DBackend backend, TextureUsage usage) : base(device, backend)
         {
             ArgumentNullException.ThrowIfNull(backend);
             _backend = backend;
+            Usage = usage;
         }
 
         public void Update(ReadOnlySpan<byte> data) => Update(data, 0, 0, Width, Height);

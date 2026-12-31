@@ -1,5 +1,4 @@
 ﻿using Hexa.NET.GLFW;
-using MBG.Platform.Windowing;
 using System.Runtime.InteropServices;
 
 namespace MBG.Platform.Windowing.GLFWBackend
@@ -82,6 +81,8 @@ namespace MBG.Platform.Windowing.GLFWBackend
             }
         }
 
+        public long FramebufferGeneration { get; private set; }
+
         private readonly GLFWwindowPtr _nativeHandle;
         private readonly int _threadId = Environment.CurrentManagedThreadId;
 
@@ -110,7 +111,11 @@ namespace MBG.Platform.Windowing.GLFWBackend
             {
                 _onPos = (w, x, y) => Enqueue(WindowEvent.Moved(x, y));
                 _onSize = (w, width, height) => Enqueue(WindowEvent.WindowResized(width, height));
-                _onFbSize = (w, width, height) => Enqueue(WindowEvent.FramebufferResized(width, height));
+                _onFbSize = (w, width, height) =>
+                {
+                    FramebufferGeneration++;
+                    Enqueue(WindowEvent.FramebufferResized(width, height));
+                };
                 _onClose = w => Enqueue(WindowEvent.Closed());
                 _onFocus = (w, focused) => Enqueue(focused == GLFW.GLFW_TRUE ? WindowEvent.Focused() : WindowEvent.Unfocused());
 

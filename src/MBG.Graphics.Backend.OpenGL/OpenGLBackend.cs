@@ -3,6 +3,7 @@ using MBG.Graphics.Backend.OpenGL.Devices;
 using MBG.Graphics.Devices;
 using MBG.Platform.Windowing.GLFWBackend;
 using MBG.Platform.Windowing;
+using MBG.Graphics.Rendering;
 
 namespace MBG.Graphics.Backend.OpenGL
 {
@@ -19,6 +20,14 @@ namespace MBG.Graphics.Backend.OpenGL
 
         public GLFWWindowSystem CreateWindowSystem() => new(ConfigureWindow);
         public GraphicsDevice CreateDevice(IWindow window) => GLGraphicsDevice.CreateGLDevice(window, Options);
+
+        /// <summary>Creates the sole surface for the device's original context/window. Context sharing is unsupported.</summary>
+        public PresentationSurface CreateSurface(GraphicsDevice device, IWindow window)
+        {
+            device.EnsureAvailable();
+            if (device._backend is not GLGraphicsDevice gl) throw new ArgumentException("An OpenGL device is required.");
+            return gl.CreateSurface(device, window);
+        }
 
         /// <summary>Low-level composition hook. Called by GLFWWindowSystem after resetting hints.</summary>
         public void ConfigureWindow()

@@ -10,6 +10,7 @@ namespace MBG.Graphics.Devices
         DepthTest = 8,
         Samplers = 16,
         OrderedResourceUpdates = 32,
+        AdditionalTopologies = 64,
     }
 
     /// <summary>Snapshot of driver limits and features actually implemented by the backend.</summary>

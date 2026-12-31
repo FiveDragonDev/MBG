@@ -18,7 +18,7 @@ namespace MBG.Graphics.Backend.OpenGL
             string renderer, int textureSize, int textureSlots, int attributes) :
             base("OpenGL", version, glsl, vendor, renderer, textureSize, textureSlots, attributes,
                 GraphicsFeatures.IndexedTriangles | GraphicsFeatures.Textures2D | GraphicsFeatures.AlphaBlend | GraphicsFeatures.DepthTest |
-                GraphicsFeatures.Samplers | GraphicsFeatures.OrderedResourceUpdates)
+                GraphicsFeatures.Samplers | GraphicsFeatures.OrderedResourceUpdates | GraphicsFeatures.AdditionalTopologies)
         {
             ContextVersion = contextVersion;
         }

@@ -12,6 +12,7 @@ using MBG.Platform.Windowing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using MBG.Graphics.Resources.Textures;
+using MBG.Graphics.Rendering;
 
 namespace MBG.Demo
 {
@@ -69,6 +70,11 @@ namespace MBG.Demo
             });
 
             using GraphicsDevice device = graphics.CreateDevice(window);
+            using var surface = graphics.CreateSurface(device, window);
+            using var offscreen = device.CreateTexture2D(new Texture2DDescription(256, 256, TextureFormat.RGBA8)
+            {
+                Usage = TextureUsage.RenderTarget | TextureUsage.Sampled
+            });
 
             Vertex[] vertices = [
                 new(new(-0.5f, -0.5f), new(0, 0)),
@@ -121,14 +127,12 @@ namespace MBG.Demo
                 """);
 
             using var pipeline = device.CreateGraphicsPipeline()
-                .WithVertexShader(vertexShader)
-                .WithFragmentShader(fragmentShader)
+                .WithShaders(vertexShader, fragmentShader)
                 .WithLayout(Vertex.Layout)
+                .WithBindingLayout(new PipelineLayout(new TextureBinding("uTexture", 0)))
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
-
-            pipeline.SetTextureSlot("uTexture", 0);
 
             while (true)
             {
@@ -137,20 +141,21 @@ namespace MBG.Demo
                 _ = window.PollEvents();
                 if (!window.IsOpen) break;
 
-                var (width, height) = window.FramebufferSize;
-                if (width == 0 || height == 0)
+                if (!surface.TryAcquireFrame(out var acquired))
                 {
                     windowSystem.WaitEvents();
                     continue;
                 }
 
-                var renderTarget = device.PresentationTarget;
-                renderTarget.Resize(width, height);
+                using var frame = acquired;
 
                 using var encoder = device.CreateCommandEncoder();
 
-                encoder.BeginRenderPass(renderTarget);
-                encoder.Clear(0, 0, 0);
+                encoder.BeginRenderPass(new RenderPassDescription(offscreen)
+                {
+                    ColorLoad = AttachmentLoadOperation.Clear,
+                    ClearColor = new(1, 1, 1, 1)
+                });
                 encoder.SetPipeline(pipeline);
 
                 encoder.SetTexture(0, texture);
@@ -166,10 +171,23 @@ namespace MBG.Demo
                 encoder.DrawIndexed(indices.Length);
                 encoder.EndRenderPass();
 
+                encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
+                {
+                    ColorLoad = AttachmentLoadOperation.Clear,
+                    ClearColor = new(0, 0, 0, 1)
+                });
+                encoder.SetPipeline(pipeline);
+                encoder.SetTexture(0, offscreen);
+                encoder.SetSampler(0, sampler);
+                encoder.SetVertexBuffer(0, vbo);
+                encoder.SetIndexBuffer(ebo);
+                encoder.DrawIndexed(indices.Length);
+                encoder.EndRenderPass();
+
                 using (var commands = encoder.Finish())
                     device.Submit(commands);
 
-                renderTarget.Present(PresentMode.VSync);
+                frame.Present(PresentMode.VSync);
             }
 
             return 0;

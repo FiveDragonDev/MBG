@@ -6,7 +6,8 @@ namespace MBG.Graphics.Resources.Shaders
 
     public sealed class ShaderCode
     {
-        public ReadOnlyMemory<byte> Data => _data;
+        // A copy prevents MemoryMarshal.TryGetArray from exposing mutable snapshot storage.
+        public ReadOnlyMemory<byte> Data => _data.ToArray();
         
         public ShaderCodeFormat Format { get; }
         public string EntryPoint { get; }

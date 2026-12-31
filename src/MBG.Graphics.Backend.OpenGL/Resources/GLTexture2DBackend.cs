@@ -37,6 +37,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 throw new ArgumentException("Texture size exceeds the device limit.");
 
             var (storage, pixels) = GetFormat(format);
+            var pixelType = format == TextureFormat.Depth32Float ? PixelType.Float : PixelType.UnsignedByte;
 
             const int sampling = (int)TextureMinFilter.Linear;
             const int wrap = (int)TextureWrapMode.Repeat;
@@ -57,9 +58,8 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, wrap);
                 GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, wrap);
 
-                if (data.IsEmpty) GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, PixelType.UnsignedByte, nint.Zero);
-                else GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels,
-                    PixelType.UnsignedByte, ref MemoryMarshal.GetReference(data));
+                if (data.IsEmpty) GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, pixelType, nint.Zero);
+                else GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, pixelType, ref MemoryMarshal.GetReference(data));
 
                 return new(device, handle, width, height, format);
             }
@@ -95,7 +95,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 GL.BindTexture(TextureTarget.Texture2D, Handle);
                 GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
                 GL.TexSubImage2D(TextureTarget.Texture2D, 0, x, y, width, height, GetFormat(Format).Pixels,
-                    PixelType.UnsignedByte, ref MemoryMarshal.GetReference(data));
+                    Format == TextureFormat.Depth32Float ? PixelType.Float : PixelType.UnsignedByte, ref MemoryMarshal.GetReference(data));
             }
             finally
             {
@@ -110,6 +110,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
             TextureFormat.RG8 => (PixelInternalFormat.Rg8, PixelFormat.Rg),
             TextureFormat.RGB8 => (PixelInternalFormat.Rgb8, PixelFormat.Rgb),
             TextureFormat.RGBA8 => (PixelInternalFormat.Rgba8, PixelFormat.Rgba),
+            TextureFormat.Depth32Float => (PixelInternalFormat.DepthComponent32f, PixelFormat.DepthComponent),
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 

@@ -2,7 +2,6 @@ using MBG.Graphics.Pipelines;
 using MBG.Graphics.Commands;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
-using MBG.Graphics.Resources.Vertices;
 using MBG.Graphics.Resources.Textures;
 
 namespace MBG.Graphics.Devices
@@ -20,10 +19,7 @@ namespace MBG.Graphics.Devices
         ITexture2DBackend CreateTexture2D(Texture2DDescription description, ReadOnlySpan<byte> data);
         ISamplerBackend CreateSampler(SamplerDescription description);
         IShaderProgramBackend CreateShaderProgram(ShaderCode vertex, ShaderCode fragment);
-        IGraphicsPipelineBackend CreatePipeline(VertexLayout layout, IShaderProgramBackend shader,
-            BlendState blendState, DepthState depthState);
-
-        void Present(PresentMode mode);
+        IGraphicsPipelineBackend CreatePipeline(GraphicsPipelineDescription description, IShaderProgramBackend shader);
 
         void ValidateAccess();
         /// <summary>Takes ownership of release, including after partial execution. Invoke exactly once

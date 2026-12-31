@@ -10,12 +10,16 @@ Implementations in external assemblies need no `InternalsVisibleTo` access.
 ## Responsibilities
 
 - `GraphicsDevice`: resource creation, ownership and command-buffer submission.
-- `GraphicsPipelineDescriptor`: fluent shader/layout/blend/depth configuration and build.
+- `GraphicsPipelineBuilder`: mutable fluent configuration and build.
+- `GraphicsPipelineDescription`: immutable creation snapshot, with no native ownership.
+- `PipelineLayout`: immutable shader texture input name → texture/sampler slot mapping.
 - `CommandEncoder`: pass sequencing, bindings, draw validation and deferred recording.
 - `CommandBuffer`: immutable, single-use recorded operations and resource references.
-- `PresentationTarget`: framebuffer dimensions and presentation sequencing.
+- `PresentationSurface`: integration-owned drawable and exclusive frame acquisition.
+- `PresentationFrame`: single-use presentation/cancellation and a frame-scoped `ColorTarget`.
+- `RenderPassDescription`: color/depth attachments and load/store intent.
 - `IGraphicsDeviceBackend`: access validation, shader-format support, resource
-  creation, command executor and native presentation.
+  creation, command executor and retirement, independent of presentation.
 - `IRenderCommandBackend`: ordered execution of submitted pass/clear/viewport/draw operations.
 - `IBufferBackend`: fixed byte capacity, binding role/update hint and bounded byte updates.
 - `ISamplerBackend`: independent filtering/addressing resource.
@@ -23,7 +27,7 @@ Implementations in external assemblies need no `InternalsVisibleTo` access.
 - `IShaderProgramBackend`: backend-owned vertex/fragment program resource. There is
   no public `Use` operation; shaders are selected through a pipeline.
 - `IGraphicsPipelineBackend`: backend-owned compiled pipeline or equivalent state.
-   Pipeline creation receives layout, backend shader objects and blend/depth states.
+   Pipeline creation receives an immutable description and a backend shader object.
 
 The frontend validates ownership, disposal, draw ranges and frame sequencing.
 The backend validates native capabilities and implements synchronization. Commands
@@ -31,33 +35,112 @@ may execute immediately or be recorded for submission. `ValidateAccess` checks t
 owning thread/device state and must not activate a native context or change native
 state. Recording and resource validation therefore require no native calls.
 Backends activate their context at actual execution boundaries: resource creation,
-updates, shader configuration, deletion, submission (`BeginFrame`), presentation
-and device shutdown. A submitted pass executes synchronously through `EndFrame`,
+updates, pipeline input resolution, deletion, submission (`BeginRenderPass`), presentation
+and device shutdown. A submitted pass executes synchronously through `EndRenderPass`,
 without application callbacks or context switches between its commands.
 
 ## Frame and lifetime
 
-Call `device.PresentationTarget.Resize(width, height)` with positive framebuffer
-dimensions; skip rendering while minimized. Create a command encoder and call
-`BeginRenderPass(target)` to capture dimensions and establish a full-target viewport.
-Record clear/viewport commands, `SetPipeline`, `SetVertexBuffer(0, buffer)`,
-`SetIndexBuffer(buffer)` and `DrawIndexed(count, offset)`, then `EndRenderPass()`.
-`Finish()` seals the encoder. No rendering executes until `device.Submit(commands)`.
-Each draw captures its bindings. Recording retains internal resource lifetimes;
-public disposal after recording does not invalidate submission. Command buffers are single-use, including after
-an execution failure; backend execution is not transactional.
-Call `target.Present()` after successful submission and before the next submission.
-The backend manages surface resizing at frame acquisition, swapchain recreation,
-native command buffers and submission fences as required by its API.
+Create a surface with `graphics.CreateSurface(device, window)`. The current GL adapter
+supports one surface on its original window/context, without context sharing.
+`surface.TryAcquireFrame(out frame)` queries actual framebuffer dimensions in integration;
+zero-sized or minimized windows return false. A second acquisition requires terminating
+the first frame. `frame.ColorTarget` is a capability valid only for that acquisition.
+`frame.Present()` is single-use, even after a native presentation failure. It is allowed
+without drawing or submitting (contents are then unspecified). `frame.Dispose()` is
+idempotent cancellation: issued work is not rolled back; unsubmitted work is stale.
+Present does not signal GPU completion or release submission retention.
 
-Dispose resources/device before the presentation window. Calls are single-threaded.
+`Submit` accepts upload-only, offscreen-only and mixed command buffers, with any number
+of submissions before presentation. Empty buffers are valid. Each buffer is single-use
+after execution starts. `Finish` requires only that no pass remains open.
+An encoder supports sequential passes, never nested passes. Each pass resets bindings
+and defaults its viewport to attachment dimensions. Recording makes no native calls.
+
+The drawable snapshot includes size and generation. GLFW increments generation on
+framebuffer-size events, including resize-away-and-back. Submission preflights **all**
+presentation passes before issuing any commands; Present also rechecks the drawable.
+Resize/minimization invalidates the acquired snapshot: cancel, acquire and re-record.
+Old work cannot silently target a new acquisition. Do not process window events between
+acquisition and presentation in the ordinary loop. Native OS changes observed by the
+drawable query are rejected; there is no atomic OS resize/present transaction.
+
+```text
+surface idle --TryAcquireFrame--> acquired frame + generation-scoped ColorTarget
+                  | false: minimized/zero drawable
+acquired --record pass(es)--> Finish --> Submit [repeat as needed]
+acquired --Present once / Dispose(cancel)--> surface idle; old target invalid
+device --Submit(upload/offscreen)--> retirement (no surface required)
+device Dispose --> cancel frames/CPU work --> WaitIdle --> resources --> backend
+```
+
+### Offscreen passes
+
+```csharp
+using var device = graphics.CreateDevice(window);
+using var surface = graphics.CreateSurface(device, window);
+using var offscreen = device.CreateTexture2D(new Texture2DDescription(256, 256, TextureFormat.RGBA8)
+{
+    Usage = TextureUsage.RenderTarget | TextureUsage.Sampled
+});
+while (window.IsOpen)
+{
+    windows.ProcessEvents();
+    if (!window.IsOpen) break;
+    if (!surface.TryAcquireFrame(out var acquired)) { windows.WaitEvents(); continue; }
+    using var frame = acquired;
+    using var encoder = device.CreateCommandEncoder();
+    encoder.BeginRenderPass(new RenderPassDescription(offscreen)
+    {
+        ColorLoad = AttachmentLoadOperation.Clear, ClearColor = new(0.1f, 0.2f, 0.4f, 1)
+    });
+    encoder.EndRenderPass();
+    encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
+    {
+        ColorLoad = AttachmentLoadOperation.Clear
+    });
+    encoder.SetPipeline(pipeline); // Declares texture input at slot 0.
+    encoder.SetTexture(0, offscreen);
+    encoder.SetVertexBuffer(0, vertices);
+    encoder.SetIndexBuffer(indices);
+    encoder.DrawIndexed(indexCount);
+    encoder.EndRenderPass();
+    using var commands = encoder.Finish();
+    device.Submit(commands);
+    frame.Present();
+}
+```
+
+Create textures with `TextureUsage.RenderTarget` (and `Sampled` to sample later).
+`new RenderPassDescription(texture)` uses a color texture; optional `DepthTexture`
+must be `Depth32Float` with matching dimensions and render-target usage. Color must
+be a color format. All texture attachments currently have one level and one sample;
+there are no mixed-sample attachments or resolve operations. Presentation passes may
+opt into the drawable's depth using `UseSurfaceDepth`; mixing drawable color with a
+texture depth attachment is rejected. Depth-enabled pipelines require pass depth.
+
+`ColorLoad`/`DepthLoad`: Load preserves contents, Clear uses ClearColor/ClearDepth,
+DontCare makes no preservation promise. Store preserves results; DontCare permits
+discard (GL 3.3 currently retains them). Existing `Clear` clears color and declared
+depth to 1, ignoring pipeline write masks. Sampling a current color/depth attachment
+is rejected, even if a particular draw might not read the slot. A following pass can
+sample the preceding offscreen result without an explicit barrier in this GL backend.
+
+Attachments are retained in the same unique resource table as draw resources and
+survive public Dispose after recording. GL creates/checks a transient FBO during
+execution, restores framebuffer 0 and deletes the FBO at pass end or submission abort.
+There is no FBO cache retaining attachments. Texture/sampler caches are reset at pass
+entry; render-state write masks are restored for load clears and subsequent pipelines.
+
+Dispose frame/work/resources, then surface, device, window, window system. Device shutdown
+also cancels forgotten active surfaces/frames. Calls are single-threaded.
 Use `using` for both encoders and command buffers, including when submission might
 be skipped. Recording retains storage, not a copy of buffer contents or pixels.
 
 ### Public disposal and dependencies
 
 Each public wrapper owns one internal lifetime reference. `Dispose` releases that
-owner and permanently rejects new bindings, updates and shader configuration through
+owner and permanently rejects new bindings and updates through
 that wrapper. Existing bindings/commands remain valid. Read-only metadata remains
 readable. There are no public reference-count operations and no finalizers making
 native calls.
@@ -67,9 +150,11 @@ A pipeline always retains its shader lifetime, independently of the shader wrapp
 Disposing either of two pipelines sharing a program cannot break the other.
 For source-built pipelines the temporary program wrapper releases its owner after
 pipeline creation (or failure). The same dependency rule applies in both cases.
-`GraphicsPipeline.Shader` is removed; use `pipeline.SetTextureSlot(name, slot)` to
-configure the retained program, or create an explicit program for sharing with
-`WithShader`. Sampler configuration is shared program state, not per-pipeline state.
+Shader binding configuration is supplied through `WithBindingLayout` before Build.
+There are no mutable shader/pipeline binding setters. A description only borrows a
+public shader wrapper: it must be alive when creating another pipeline from that
+description. Holding the description does not retain native resources. Existing
+pipelines keep their own native dependency even after that wrapper is disposed.
 
 ### Recorded work and cancellation
 
@@ -84,8 +169,8 @@ Execution is not transactional; a subsequent submission begins a fresh pass.
 
 Recording validation errors leave the encoder usable (or explicitly disposable).
 Invalid `Finish` does not seal it. Submission preflight errors (foreign device,
-device unavailable, pending presentation) issue no work and do not consume the
-command buffer; fix the precondition and retry, or dispose it. Shutdown cancels it.
+device unavailable, stale frame/generation) issue no work and do not consume the
+command buffer. Stale work must be disposed and re-recorded. Shutdown cancels it.
 
 ### Native retirement and shutdown
 
@@ -133,8 +218,73 @@ After shutdown wrappers report `IsDisposed`; operational calls throw, while repe
 
 `BlendState.AlphaBlend` uses straight alpha (source alpha / one minus source alpha
 for RGB, one / one minus source alpha for alpha). Opaque disables blending.
-Depth states use a less-than comparison; ReadOnly disables depth writes, Disabled
-disables both testing and writes. `Clear` clears color and depth (to 1).
+Depth presets use a less-than comparison; ReadOnly disables depth writes, Disabled
+disables both testing and writes. Custom depth states select the comparison and write
+enable independently; writing requires testing (use Always for unconditional writes).
+`Clear` clears all color channels and depth (to 1), regardless of pipeline write masks.
+
+## Pipeline creation and immutable layouts
+
+```csharp
+using var pipeline = device.CreateGraphicsPipeline()
+    .WithShaders(vertex, fragment)
+    .WithLayout(Vertex.Layout)
+    .WithBindingLayout(new PipelineLayout(new TextureBinding("image", 0)))
+    .WithBlendState(BlendState.AlphaBlend)
+    .WithDepthState(DepthState.Disabled)
+    .Build();
+```
+
+The separate `WithVertexShader` / `WithFragmentShader` methods remain available.
+Existing fluent chains need no mechanical changes except explicitly typed
+`GraphicsPipelineDescriptor` variables becoming `GraphicsPipelineBuilder`.
+Defaults are Opaque, DepthDisabled, CullNone, counter-clockwise front face,
+Triangles, and an empty binding layout. Blend descriptions support separate RGB/alpha
+factors and operations plus a color write mask. Rasterizer descriptions select
+front/back/no culling and front-face winding. Indexed Triangles, TriangleStrip,
+Lines, LineStrip and Points are implemented by OpenGL; no adjacency or patch draws.
+Known device feature and slot/attribute limits are checked before native creation;
+OpenGL additionally checks supported vertex formats; depth availability is pass-dependent.
+
+`builder.ToDescription()` returns a reusable immutable snapshot; use
+`device.CreateGraphicsPipeline(description)` to instantiate it. Descriptions can also
+be constructed directly from a vertex layout and either two shader codes or a program.
+Layouts copy input arrays and expose read-only views. States are immutable records.
+Changing a builder never changes earlier descriptions or pipelines. Every Build creates
+a new pipeline; source-based builds create independent programs, whereas WithShader
+explicitly shares one program. No implicit program or global pipeline cache exists.
+
+### Shared program and binding contract
+
+```csharp
+using var program = device.CreateShaderProgram(vertex, fragment);
+var layout = new PipelineLayout(new TextureBinding("image", 0));
+var builder = device.CreateGraphicsPipeline().WithShader(program).WithLayout(Vertex.Layout);
+using var opaque = builder.WithBindingLayout(layout).Build();
+using var transparent = builder.WithBlendState(BlendState.AlphaBlend).Build();
+using var otherSlot = builder
+    .WithBindingLayout(new PipelineLayout(new TextureBinding("image", 1)))
+    .Build();
+program.Dispose(); // All three pipelines remain usable.
+```
+
+**Mapping is pipeline-dependent state.** GL sampler uniforms physically belong to
+the program, so the backend resolves locations at pipeline creation and reapplies
+the complete selected mapping before every draw. A → B → A restores A even if B
+uses the same program with different slots. Creating B does not change A's mapping.
+Compatible layouts may share the same immutable layout instance; different mappings
+may share the program as well. This small, explicit per-draw update avoids a second
+program-compatibility/cache mechanism. Runtime texture and sampler objects remain
+separate commands: `SetTexture(slot, texture)` and `SetSampler(slot, sampler)`.
+
+Names use ordinal case-sensitive matching. Duplicate names or slots are rejected
+(including identical duplicate declarations); slot aliasing is not supported.
+Every active scalar `sampler2D` must be declared. Missing, misspelled or compiler-
+optimized inputs are errors, rather than silently ignored declarations. Sampler
+arrays and other sampler types are not supported. An empty layout is valid for a
+program with no active samplers. Shader compilation/linking enforces stage limits;
+layout creation checks combined texture-unit indices. Failed resolution releases a
+temporary source-built program and leaves a caller-owned shared program available.
 
 ## Shaders and platform integration
 
@@ -158,7 +308,7 @@ The rendering loop uses the common API.
 
 ```csharp
 using MBG.Graphics.Backend.OpenGL;
-using MBG.Platform.Windows;
+using MBG.Platform.Windowing;
 
 var graphics = new OpenGLBackend(new OpenGLOptions
 {
@@ -176,7 +326,7 @@ using var window = windows.CreateWindow(new WindowCreateInfo
 });
 using var device = graphics.CreateDevice(window);
 Console.WriteLine(device.Information);
-var (width, height) = window.GetFramebufferSize();
+using var surface = graphics.CreateSurface(device, window);
 ```
 
 Options are immutable, validated by the backend constructor before native
@@ -202,8 +352,9 @@ external backends may return null until they implement this optional contract.
 It exposes actual GL/GLSL strings, vendor, renderer, texture-size, combined texture
 unit and vertex-attribute limits. These are driver limits, not promises that every
 shader stage can use all combined texture units. `ImplementedFeatures` lists only
-MBG's indexed triangles, single-level 2D textures, alpha blending and depth testing.
-Compute, instancing, offscreen targets and double vertex inputs are not enabled by
+MBG's indexed topologies, single-level 2D textures, blending and depth testing,
+samplers and ordered resource updates.
+Compute, instancing and double vertex inputs are not enabled by
 a newer context. Cast to `OpenGLDeviceInformation` for numeric context version,
 profile, context flags, framebuffer properties and driver debug-output support.
 Shader source, including `#version`, is passed unchanged to the driver.
@@ -218,16 +369,15 @@ and retained only for source migration with default options. The primary API is
 `OpenGLBackend`. Advanced composition can pass **that instance's** `ConfigureWindow`
 to `GLFWWindowSystem` and later call its `CreateDevice`; no global options exist.
 
-The present scope is one presentation target per device, one presentation pass per
-encoder, vertex buffer slot 0, vertex/index buffers and indexed triangles.
-Offscreen render targets, multiple queues, compute dispatch and instanced
-drawing are not exposed.
+The present scope is one GL surface per device, sequential presentation/offscreen passes,
+vertex buffer slot 0 and the indexed topologies above. Multiple queues, compute dispatch,
+instanced drawing, render graphs and multi-window context sharing are not exposed.
 
 ## Textures
 
 `CreateTexture2D(new Texture2DDescription(width, height, format), data)` creates a
 single-level 2D texture. Formats are unsigned normalized `R8`, `RG8`, `RGB8` and
-`RGBA8`. Data contains tightly packed rows with no padding, in channel order;
+`RGBA8`, plus `Depth32Float` (32-bit float depth). Data contains tightly packed rows with no padding, in channel order;
 its size must exactly match the dimensions and format. Empty creation data
 allocates uninitialized storage. No row flipping or color-space conversion occurs.
 OpenGL treats the first supplied row as the bottom row.
@@ -248,8 +398,8 @@ replaces a bounded rectangle with tightly packed rows. Updates execute immediate
 binding retains the resource, not a copy of its pixels. `encoder.UpdateTexture` instead
 copies its source at recording time and executes at its position in the stream.
 
-Configure a named shader texture input using `shader.SetTextureSlot("image", 0)`
-before submission, then record `encoder.SetTexture(0, texture)` before drawing.
+Declare the named shader input in the pipeline's immutable binding layout,
+then record `encoder.SetTexture(0, texture)` before drawing.
 Bindings persist for subsequent draws in that pass; passing `null` unbinds a slot.
 Each pass starts with empty texture bindings. Ownership and resource lifetime are
 checked in the same way as buffers. Known texture-size and texture/sampler-slot limits
@@ -259,7 +409,7 @@ are checked by the frontend before native execution; backends also validate nati
 using var texture = device.CreateTexture2D(1, 1, TextureFormat.RGBA8,
     new byte[] { 255, 255, 255, 255 });
 using var sampler = device.CreateSampler(new() { Filter = TextureFilter.Nearest });
-pipeline.SetTextureSlot("image", 0);
+// Pipeline was built with new PipelineLayout(new TextureBinding("image", 0)).
 // Inside the render pass, with pipeline and buffers bound:
 encoder.SetTexture(0, texture);
 encoder.SetSampler(0, sampler);
@@ -268,8 +418,8 @@ encoder.DrawIndexed(indexCount);
 
 In GLSL 3.3 declare `uniform sampler2D image;` and sample it with
 `texture(image, uv)`. The input must be active in the linked shader.
-`SetTextureSlot` changes program state immediately, so its value is not captured
-by command recording. Texture slots used by a draw must be bound by the caller.
+Draws retain their pipeline and therefore its immutable mapping. Texture slots used
+by a draw must be bound by the caller.
 
 ## Buffer and draw ranges
 
@@ -287,7 +437,7 @@ Bind a vertex buffer with `SetVertexBuffer(0, buffer)` and an index buffer with
 `SetIndexBuffer(buffer)`. Index elements must be `ushort` or `uint`.
 `DrawIndexed(indexCount, indexOffset)` measures both arguments in index elements,
 not bytes. Both must be non-negative and the selected range must fit the index
-buffer. The OpenGL backend converts the offset to bytes and draws triangles.
+buffer. The OpenGL backend converts the offset to bytes and uses the pipeline topology.
 `buffer.Update(data, elementOffset)` replaces an existing element range without
 resizing; an update outside `ElementCount` is rejected. Offsets are in elements.
 
@@ -313,7 +463,7 @@ Immediate updates consume the caller's span during the call, independently of an
 unsubmitted recordings. They do not capture versions for earlier recorded draws.
 Ordered updates copy spans into owned pooled byte arrays when recorded. Mutating or
 releasing the source afterwards is safe. Updates are permitted before, inside and after
-the single presentation pass; Finish still requires that pass to have ended. Stream
+any render pass; Finish requires all passes to have ended. Upload-only streams are valid. Stream
 order is preserved, so the two draws above observe different versions. Targets are
 retained even after public Dispose; new updates through a disposed wrapper are rejected.
 No recording operation invokes GL. Recording itself does not imply GPU completion.
@@ -352,8 +502,9 @@ rejects any nonzero divisor.
 
 The encoder stores `CommandRecord` value types in an `ArrayPool`-backed stream.
 Each record has a `CommandKind` tag and typed value payloads for viewport/dimensions,
-clear color, texture/sampler binding, staged update or indexed draw. These are safe structs with no managed
-references, boxing, per-command objects or recording closures. The representation
+clear color, texture/sampler binding, staged update or indexed draw. Pass records additionally
+reference immutable descriptions; pooled arrays clear these references on return. There is no
+per-draw object allocation or recording closure. The representation
 uses ordinary fields rather than an unsafe packed union; unused payload fields trade
 space for simplicity. Add a kind, payload and dispatcher case for a new operation.
 
@@ -390,7 +541,7 @@ Ownership and release points:
 
 Bound buffer contents remain live until submission; explicit recorded updates own snapshots.
 Target dimensions are captured at
-`BeginRenderPass`, so resize before recording. Public disposal usage remains `using`
+`BeginRenderPass`; presentation snapshots are revalidated before submission. Public disposal usage remains `using`
 for encoders, buffers and resources; no public Reset or reusable buffer is introduced.
 
 ### CPU recording/dispatch measurements
@@ -443,13 +594,13 @@ buffer binding as required by GL 3.3. Identical consecutive draws reuse the VAO,
 program, blend/depth state and bindings, without unbinding VAO/ArrayBuffer afterward.
 There is no growing VAO cache and no DSA requirement.
 
-Depth write masking is cached separately: `Clear` enables writes and a subsequent
-draw restores its pipeline's write policy even when the pipeline is unchanged.
+Depth and color write masking are cached separately: `Clear` enables all writes and
+a subsequent draw restores its pipeline's policies even when the pipeline is unchanged.
 Buffer uploads use a cached CopyWriteBuffer binding, leaving vertex input untouched.
 Texture uploads temporarily bind their texture and restore the previous binding
 and unpack alignment in `finally`; these temporary changes do not alter the draw
-binding cache. Shader configuration uses the same program cache as draws and may
-leave that program current. Deletion invalidates buffer identities, removes texture
+binding cache. Each draw uses the program cache and applies its resolved sampler mapping.
+Deletion invalidates buffer identities, removes texture
 bindings, or unbinds the current program before deletion, so reused native handles
 cannot produce stale cache hits. Passes still start with empty texture bindings.
 
@@ -464,18 +615,14 @@ contract tests with a fake backend and no window/native dependencies. They cover
 ownership, ordered deferred execution, captured bindings, pass validation,
 disposed resources, and single-use submissions including execution failures.
 
-`dotnet run --project tests/MBG.Graphics.OpenGL.Smoke/MBG.Graphics.OpenGL.Smoke.csproj`
-is a separate opt-in native executable requiring a desktop with OpenGL 3.3. It
-uses hidden windows to check context/version/profile validation, debug callback
-lifetime, MSAA, hint isolation, failed creation, recording without context
-activation, clear, presentation and disposal. Its debug/MSAA checks require GL 4.3
-and 4x MSAA. The sRGB probe reports a rejected strict request as a driver limitation.
-It is built by the solution but is not executed by `dotnet test`.
-`dotnet run --project examples/MBG.Demo/MBG.Demo.csproj -- --smoke` runs the normal
-demo workflow for three frames and exits, for a bounded desktop smoke check.
-
 `dotnet test tests/MBG.Graphics.OpenGL.Tests` validates options and actual-context
-acceptance (including rejection of version fallback) without native initialization.
+acceptance (including rejection of version fallback), resolved layout validation,
+shared-program A/B/A mapping and render-state cache transitions without native initialization.
+These are backend logic tests with injected uniform/state sinks, not driver rendering
+tests. Run `dotnet run --project examples/MBG.Demo` for interactive native rendering.
+Use `-- --smoke` to render three offscreen → presentation frames in a hidden window and exit.
+Frontend tests additionally cover snapshot isolation, repeated Build, state presets,
+capability rejection and dependency cleanup after pipeline creation failure.
 
 ## Lifetime verification
 

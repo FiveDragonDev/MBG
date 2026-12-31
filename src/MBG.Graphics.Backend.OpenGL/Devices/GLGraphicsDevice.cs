@@ -12,6 +12,7 @@ using System.Text;
 using OpenTK;
 using OpenTK.Graphics.OpenGL4;
 using MBG.Platform.Windowing.GLFWBackend;
+using MBG.Graphics.Rendering;
 
 namespace MBG.Graphics.Backend.OpenGL.Devices
 {
@@ -22,14 +23,14 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             public unsafe nint GetProcAddress(string procName) => (nint)GLFW.GetProcAddress(procName);
         }
 
-        private sealed class Pipeline(VertexLayout layout, GLShaderProgramBackend shader,
-            BlendState blendState, DepthState depthState) : IGraphicsPipelineBackend
+        private sealed class Pipeline(GraphicsPipelineDescription description, GLShaderProgramBackend shader,
+            GLBindingLayout bindings) : IGraphicsPipelineBackend
         {
-            public VertexLayout VertexLayout { get; } = layout;
-            public GLShaderProgramBackend Shader { get; } = shader;
+            public VertexLayout VertexLayout => description.VertexLayout;
+            public GraphicsPipelineDescription Description => description;
+            public GLBindingLayout Bindings => bindings;
 
-            public BlendState BlendState { get; } = blendState;
-            public DepthState DepthState { get; } = depthState;
+            public GLShaderProgramBackend Shader { get; } = shader;
 
             public void Dispose() { }
         }
@@ -54,11 +55,39 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         private int _program;
         private int _copyWriteBuffer;
         private bool _vertexArrayBound;
-        private BlendState? _blend;
-        private DepthState? _depth;
-        private bool? _depthWrite;
+        private readonly GLRenderStateCache _renderState = new(new GLRenderStateSink());
         private int? _swapInterval;
         private bool _disposed;
+        private int _passFramebuffer;
+        private bool _passHasDepth;
+        private bool _surfaceCreated;
+
+        private sealed class SurfaceBackend(GLGraphicsDevice device) : IPresentationSurfaceBackend
+        {
+            public DrawableInfo GetDrawable()
+            {
+                device.ValidateAccess();
+                var (width, height) = device._window.FramebufferSize;
+                bool minimized = device._window.State == WindowState.Minimized;
+                return new(minimized ? 0 : width, minimized ? 0 : height,
+                    device._window.FramebufferGeneration, device.Information.DepthBits > 0);
+            }
+
+            public void Present(PresentMode mode) => device.Present(mode);
+
+            public void Dispose() => device._surfaceCreated = false;
+        }
+
+        internal PresentationSurface CreateSurface(GraphicsDevice device, IWindow window)
+        {
+            ValidateAccess();
+            if (!ReferenceEquals(window, _window)) throw new NotSupportedException("Only the device's original window is supported.");
+            if (_surfaceCreated) throw new InvalidOperationException("This device already has a surface.");
+
+            var surface = new PresentationSurface(device, new SurfaceBackend(this));
+            _surfaceCreated = true;
+            return surface;
+        }
 
         private readonly int _vertexArray;
         private readonly int _maxAttributes;
@@ -205,10 +234,9 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             return GLShaderProgramBackend.Create(this, Encoding.UTF8.GetString(vertex.Data.Span), Encoding.UTF8.GetString(fragment.Data.Span));
         }
 
-        IGraphicsPipelineBackend IGraphicsDeviceBackend.CreatePipeline(VertexLayout layout, IShaderProgramBackend shader,
-            BlendState blendState, DepthState depthState)
+        IGraphicsPipelineBackend IGraphicsDeviceBackend.CreatePipeline(GraphicsPipelineDescription description, IShaderProgramBackend shader)
         {
-            foreach (var attribute in layout.Attributes)
+            foreach (var attribute in description.VertexLayout.Attributes)
             {
                 if (attribute.Location >= _maxAttributes)
                     throw new ArgumentException("Vertex attribute location exceeds the device limit.");
@@ -217,10 +245,11 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                     throw new NotSupportedException("Double-precision vertex inputs are not supported by this OpenGL 3.3 backend.");
             }
 
-            return new Pipeline(layout, (GLShaderProgramBackend)shader, blendState, depthState);
+            var program = (GLShaderProgramBackend)shader;
+            return new Pipeline(description, program, program.Resolve(description.BindingLayout));
         }
 
-        void IGraphicsDeviceBackend.Present(PresentMode mode)
+        private void Present(PresentMode mode)
         {
             MakeCurrent();
             int interval = mode == PresentMode.VSync ? 1 : 0;
@@ -242,21 +271,72 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         }
         bool IGraphicsDeviceBackend.SupportsShaderFormat(ShaderCodeFormat format) => format == ShaderCodeFormat.Glsl;
 
-        void IRenderCommandBackend.BeginFrame(int width, int height)
+        void IRenderCommandBackend.BeginRenderPass(RenderPassDescription description, ITexture2DBackend? color,
+            ITexture2DBackend? depth, int width, int height)
         {
             MakeCurrent();
+            EndPass();
+            
             foreach (int slot in _textures.Keys.ToArray()) BindTexture(slot, 0);
             foreach (int slot in _samplers.Keys.ToArray()) BindSampler(slot, 0);
+
+            _passHasDepth = depth is not null || description.UseSurfaceDepth;
+
+            if (color is not null)
+            {
+                _passFramebuffer = GL.GenFramebuffer();
+
+                GL.BindFramebuffer(FramebufferTarget.Framebuffer, _passFramebuffer);
+                GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+                    TextureTarget.Texture2D, ((GLTexture2DBackend)color).Handle, 0);
+
+                if (depth is not null)
+                    GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+                        TextureTarget.Texture2D, ((GLTexture2DBackend)depth).Handle, 0);
+
+                GL.DrawBuffer(DrawBufferMode.ColorAttachment0);
+
+                if (GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != FramebufferErrorCode.FramebufferComplete)
+                    throw new InvalidOperationException("Offscreen framebuffer is incomplete.");
+            }
+
             GL.Viewport(0, 0, width, height);
+            
+            _renderState.PrepareClear();
+            
+            ClearBufferMask mask = 0;
+            if (description.ColorLoad == AttachmentLoadOperation.Clear)
+            {
+                var c = description.ClearColor;
+                GL.ClearColor(c.X, c.Y, c.Z, c.W);
+                mask |= ClearBufferMask.ColorBufferBit;
+            }
+            
+            if (_passHasDepth && description.DepthLoad == AttachmentLoadOperation.Clear)
+            {
+                GL.ClearDepth(description.ClearDepth);
+                mask |= ClearBufferMask.DepthBufferBit;
+            }
+            
+            if (mask != 0) GL.Clear(mask);
         }
-        void IRenderCommandBackend.EndFrame() { }
+
+        private void EndPass()
+        {
+            GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+            if (_passFramebuffer != 0) GL.DeleteFramebuffer(_passFramebuffer);
+            _passFramebuffer = 0;
+            _passHasDepth = false;
+        }
+        void IRenderCommandBackend.EndRenderPass() => EndPass();
+        void IRenderCommandBackend.AbortSubmission() { MakeCurrent(); EndPass(); }
 
         void IRenderCommandBackend.Clear(float red, float green, float blue, float alpha)
         {
             GL.ClearColor(red, green, blue, alpha);
-            SetDepthWrite(true);
+            _renderState.PrepareClear();
             GL.ClearDepth(1);
-            GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+            GL.Clear(ClearBufferMask.ColorBufferBit | (_passHasDepth ? ClearBufferMask.DepthBufferBit : 0));
         }
 
         void IRenderCommandBackend.SetViewport(int x, int y, int width, int height) => GL.Viewport(x, y, width, height);
@@ -294,29 +374,10 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat)
         {
             var pipeline = (Pipeline)pipelineBackend;
+            if (pipeline.Description.DepthState.TestEnabled && !_passHasDepth)
+                throw new InvalidOperationException("The render pass has no depth attachment.");
 
-            if (_blend != pipeline.BlendState)
-            {
-                if (pipeline.BlendState == BlendState.AlphaBlend)
-                {
-                    GL.Enable(EnableCap.Blend);
-                    GL.BlendEquation(BlendEquationMode.FuncAdd);
-                    GL.BlendFuncSeparate(BlendingFactorSrc.SrcAlpha, BlendingFactorDest.OneMinusSrcAlpha,
-                        BlendingFactorSrc.One, BlendingFactorDest.OneMinusSrcAlpha);
-                }
-                else GL.Disable(EnableCap.Blend);
-                _blend = pipeline.BlendState;
-            }
-
-            if (_depth != pipeline.DepthState)
-            {
-                if (pipeline.DepthState == DepthState.Disabled) GL.Disable(EnableCap.DepthTest);
-                else GL.Enable(EnableCap.DepthTest);
-                GL.DepthFunc(DepthFunction.Less);
-                _depth = pipeline.DepthState;
-            }
-
-            SetDepthWrite(pipeline.DepthState == DepthState.ReadWrite);
+            _renderState.Apply(pipeline.Description.BlendState, pipeline.Description.DepthState, pipeline.Description.RasterizerState);
             bool shortIndices = indexFormat == IndexFormat.UInt16;
             if (!_vertexArrayBound)
             {
@@ -357,19 +418,22 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                 _vertices = (GLBufferBackend)vertices;
             }
 
-            pipeline.Shader.Use();
+            pipeline.Shader.Use(pipeline.Bindings);
 
-            GL.DrawElements(PrimitiveType.Triangles, indexCount,
+            GL.DrawElements(GetTopology(pipeline.Description.Topology), indexCount,
                 shortIndices ? DrawElementsType.UnsignedShort : DrawElementsType.UnsignedInt,
                 (nint)checked((long)indexOffset * (shortIndices ? 2 : 4)));
         }
 
-        private void SetDepthWrite(bool enabled)
+        private static PrimitiveType GetTopology(PrimitiveTopology topology) => topology switch
         {
-            if (_depthWrite == enabled) return;
-            GL.DepthMask(enabled);
-            _depthWrite = enabled;
-        }
+            PrimitiveTopology.Triangles => PrimitiveType.Triangles,
+            PrimitiveTopology.TriangleStrip => PrimitiveType.TriangleStrip,
+            PrimitiveTopology.Lines => PrimitiveType.Lines,
+            PrimitiveTopology.LineStrip => PrimitiveType.LineStrip,
+            PrimitiveTopology.Points => PrimitiveType.Points,
+            _ => throw new ArgumentOutOfRangeException(nameof(topology))
+        };
 
         private void BindTexture(int slot, int handle)
         {

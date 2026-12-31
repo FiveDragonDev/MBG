@@ -17,7 +17,8 @@ namespace MBG.Graphics.Commands
 
         private readonly GraphicsDevice _device;
 
-        private bool _inPass, _hasPass, _finished;
+        private bool _inPass, _finished;
+        private RenderPassDescription? _pass;
 
         private VertexLayout? _layout;
         private int _pipeline = -1, _vertices = -1, _indices = -1;
@@ -32,23 +33,70 @@ namespace MBG.Graphics.Commands
         }
 
         public void BeginRenderPass(PresentationTarget target)
+            => BeginRenderPass(new RenderPassDescription(target));
+
+        public void BeginRenderPass(RenderPassDescription description)
         {
             EnsureRecording();
-            ArgumentNullException.ThrowIfNull(target);
+            ArgumentNullException.ThrowIfNull(description);
 
-            if (_hasPass) throw new InvalidOperationException("Only one presentation pass per encoder is supported.");
-            if (target.Device != _device) throw new ArgumentException("Target belongs to another device.");
+            if (_inPass) throw new InvalidOperationException("Nested render passes are forbidden.");
+            if (!Enum.IsDefined(description.ColorLoad) || !Enum.IsDefined(description.ColorStore) ||
+                !Enum.IsDefined(description.DepthLoad) || !Enum.IsDefined(description.DepthStore) ||
+                !float.IsFinite(description.ClearDepth) || description.ClearDepth is < 0 or > 1)
+                throw new ArgumentException("Invalid attachment operations.");
 
-            int width = target.Width, height = target.Height;
-            if (width <= 0 || height <= 0) throw new InvalidOperationException("Set the target framebuffer size before recording.");
-            
-            _storage!.Add(new(CommandKind.BeginFrame) { Viewport = new(0, 0, width, height) });
-            _inPass = _hasPass = true;
+            var target = description.PresentationTarget;
+            var color = description.ColorTexture;
+            var depth = description.DepthTexture;
+
+            if (target is not null)
+            {
+                if (target.Device != _device) throw new ArgumentException("Target belongs to another device.");
+                target.Validate(false); // No native drawable queries while recording.
+                if (depth is not null || (description.UseSurfaceDepth && !target.Frame.Drawable.HasDepth))
+                    throw new ArgumentException("Invalid presentation depth attachment.");
+            }
+            else if (description.UseSurfaceDepth) throw new ArgumentException("Surface depth requires a presentation target.");
+
+            int width = target?.Width ?? color!.Width, height = target?.Height ?? color!.Height;
+
+            if (color is not null) ValidateAttachment(color, false);
+            if (depth is not null) ValidateAttachment(depth, true);
+
+            int colorIndex = color is null ? -1 : Track(color);
+            int depthIndex = depth is null ? -1 : Track(depth);
+
+            _storage!.Add(new(CommandKind.BeginRenderPass)
+            {
+                Pass = description,
+                Texture = new(colorIndex, depthIndex),
+                Viewport = new(0, 0, width, height)
+            });
+
+            _pass = description;
+            _pipeline = _vertices = _indices = -1;
+            _inPass = true;
+
+            void ValidateAttachment(Texture2D texture, bool isDepth)
+            {
+                if (texture.Device != _device) throw new ArgumentException("Attachment belongs to another device.");
+                texture.EnsureAvailable();
+
+                if ((texture.Usage & TextureUsage.RenderTarget) == 0 ||
+                    (texture.Format == TextureFormat.Depth32Float) != isDepth ||
+                    texture.Width != width || texture.Height != height)
+                    throw new ArgumentException("Incompatible attachment usage, format or dimensions.");
+            }
         }
 
         public void SetPipeline(GraphicsPipeline pipeline)
         {
             EnsurePass();
+            ArgumentNullException.ThrowIfNull(pipeline);
+            if (pipeline.DepthState.TestEnabled && _pass!.DepthTexture is null && !_pass.UseSurfaceDepth)
+                throw new ArgumentException("Depth testing requires a depth attachment.");
+
             _pipeline = Track(pipeline);
             _layout = pipeline.VertexLayout;
         }
@@ -58,7 +106,7 @@ namespace MBG.Graphics.Commands
             EnsurePass();
             if (slot != 0) throw new ArgumentOutOfRangeException(nameof(slot), "Only vertex buffer slot 0 is supported.");
             ArgumentNullException.ThrowIfNull(buffer);
-            
+
             if (buffer.Usage != BufferUsage.Vertex) throw new ArgumentException("A vertex buffer is required.");
 
             _vertices = Track(buffer);
@@ -83,6 +131,10 @@ namespace MBG.Graphics.Commands
         {
             EnsurePass();
             ValidateSlot(slot);
+            if (texture is not null && ((texture.Usage & TextureUsage.Sampled) == 0 ||
+                texture == _pass!.ColorTexture || texture == _pass.DepthTexture))
+                throw new ArgumentException("Texture is not sampleable or aliases a render attachment.");
+
             int resource = texture is null ? -1 : Track(texture);
             _storage!.Add(new(CommandKind.Texture) { Texture = new(slot, resource) });
         }
@@ -153,10 +205,10 @@ namespace MBG.Graphics.Commands
 
             if (_layout!.StrideInBytes != _vertexSize)
                 throw new ArgumentException("Vertex buffer element size does not match the layout stride.");
-            
+
             if (_layout.InstanceDivisor != 0)
                 throw new NotSupportedException("DrawIndexed requires a per-vertex layout.");
-            
+
             ArgumentOutOfRangeException.ThrowIfNegative(indexCount);
             ArgumentOutOfRangeException.ThrowIfNegative(indexOffset);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(indexOffset, _indexCount - indexCount);
@@ -170,14 +222,15 @@ namespace MBG.Graphics.Commands
         public void EndRenderPass()
         {
             EnsurePass();
-            _storage!.Add(new(CommandKind.EndFrame));
+            _storage!.Add(new(CommandKind.EndRenderPass));
             _inPass = false;
+            _pass = null;
         }
 
         public CommandBuffer Finish()
         {
             EnsureRecording();
-            if (_inPass || !_hasPass) throw new InvalidOperationException("Record and end a render pass before finishing.");
+            if (_inPass) throw new InvalidOperationException("End the render pass before finishing.");
             var result = new CommandBuffer(_device, _storage!);
             Close();
             return result;
@@ -189,6 +242,7 @@ namespace MBG.Graphics.Commands
             _storage = null;
             _resources.Clear();
             _layout = null;
+            _pass = null;
             _device.UnregisterWork(this);
         }
 

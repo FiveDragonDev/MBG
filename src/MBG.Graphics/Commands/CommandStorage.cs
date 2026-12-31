@@ -6,10 +6,11 @@ using MBG.Graphics.Pipelines;
 using MBG.Graphics.Resources;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Textures;
+using MBG.Graphics.Rendering;
 
 namespace MBG.Graphics.Commands
 {
-    internal enum CommandKind { BeginFrame, EndFrame, Clear, Viewport, Texture, Sampler, BufferUpdate, TextureUpdate, DrawIndexed }
+    internal enum CommandKind { BeginRenderPass, EndRenderPass, Clear, Viewport, Texture, Sampler, BufferUpdate, TextureUpdate, DrawIndexed }
 
     internal readonly record struct ViewportPayload(int X, int Y, int Width, int Height);
     internal readonly record struct TexturePayload(int Slot, int Resource);
@@ -23,6 +24,7 @@ namespace MBG.Graphics.Commands
         internal TexturePayload Texture { get; init; }
         internal DrawPayload Draw { get; init; }
         internal UpdatePayload Update { get; init; }
+        internal RenderPassDescription? Pass { get; init; }
     }
 
     internal struct PooledStream<T>
@@ -92,6 +94,12 @@ namespace MBG.Graphics.Commands
 
         private T Backend<T>(int index) where T : class => (T)_resources[index].Backend;
 
+        internal void ValidatePresentation()
+        {
+            for (int i = 0; i < _commands.Count; i++)
+                _commands[i].Pass?.PresentationTarget?.Validate(true);
+        }
+
         internal void Execute(IRenderCommandBackend backend)
         {
             for (int i = 0; i < _commands.Count; i++)
@@ -99,12 +107,16 @@ namespace MBG.Graphics.Commands
                 var command = _commands[i];
                 switch (command.Kind)
                 {
-                    case CommandKind.BeginFrame:
-                        backend.BeginFrame(command.Viewport.Width, command.Viewport.Height);
+                    case CommandKind.BeginRenderPass:
+                        backend.BeginRenderPass(command.Pass!,
+                            command.Texture.Slot < 0 ? null : Backend<ITexture2DBackend>(command.Texture.Slot),
+                            command.Texture.Resource < 0 ? null : Backend<ITexture2DBackend>(command.Texture.Resource),
+                            command.Viewport.Width, command.Viewport.Height);
                         break;
-                    case CommandKind.EndFrame:
-                        backend.EndFrame();
+                    case CommandKind.EndRenderPass:
+                        backend.EndRenderPass();
                         break;
+
                     case CommandKind.Clear:
                         var color = command.Color;
                         backend.Clear(color.X, color.Y, color.Z, color.W);
@@ -113,6 +125,7 @@ namespace MBG.Graphics.Commands
                         var viewport = command.Viewport;
                         backend.SetViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height);
                         break;
+
                     case CommandKind.Texture:
                         var texture = command.Texture;
                         backend.SetTexture(texture.Slot, texture.Resource < 0 ? null : Backend<ITexture2DBackend>(texture.Resource));
@@ -121,23 +134,27 @@ namespace MBG.Graphics.Commands
                         var sampler = command.Texture;
                         backend.SetSampler(sampler.Slot, sampler.Resource < 0 ? null : Backend<ISamplerBackend>(sampler.Resource));
                         break;
+
                     case CommandKind.BufferUpdate:
                         var update = command.Update;
                         backend.UpdateBuffer(Backend<IBufferBackend>(update.Resource),
                             _staging[update.Staging].AsSpan(0, update.Length), update.ByteOffset);
                         break;
+
                     case CommandKind.TextureUpdate:
                         var upload = command.Update;
                         var region = command.Viewport;
                         backend.UpdateTexture(Backend<ITexture2DBackend>(upload.Resource),
                             _staging[upload.Staging].AsSpan(0, upload.Length), region.X, region.Y, region.Width, region.Height);
                         break;
+
                     case CommandKind.DrawIndexed:
                         var draw = command.Draw;
                         backend.DrawIndexed(Backend<IGraphicsPipelineBackend>(draw.Pipeline),
                             Backend<IBufferBackend>(draw.Vertices), Backend<IBufferBackend>(draw.Indices),
                             draw.Count, draw.Offset, draw.Format);
                         break;
+
                     default: throw new InvalidOperationException("Unknown command kind.");
                 }
             }
