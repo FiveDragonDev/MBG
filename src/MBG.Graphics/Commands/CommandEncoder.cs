@@ -14,6 +14,7 @@ namespace MBG.Graphics.Commands
     {
         private CommandStorage? _storage = new();
         private readonly Dictionary<ResourceLifetime, int> _resources = [];
+        private readonly HashSet<int> _textureSlots = [];
 
         private readonly GraphicsDevice _device;
 
@@ -21,6 +22,7 @@ namespace MBG.Graphics.Commands
         private RenderPassDescription? _pass;
 
         private VertexLayout? _layout;
+        private PipelineLayout? _bindings;
         private int _pipeline = -1, _vertices = -1, _indices = -1;
         private int _vertexSize, _indexCount;
 
@@ -75,6 +77,8 @@ namespace MBG.Graphics.Commands
             });
 
             _pass = description;
+            _textureSlots.Clear();
+            _bindings = null;
             _pipeline = _vertices = _indices = -1;
             _inPass = true;
 
@@ -99,6 +103,7 @@ namespace MBG.Graphics.Commands
 
             _pipeline = Track(pipeline);
             _layout = pipeline.VertexLayout;
+            _bindings = pipeline.BindingLayout;
         }
 
         public void SetVertexBuffer<T>(int slot, Buffer<T> buffer) where T : unmanaged
@@ -136,7 +141,12 @@ namespace MBG.Graphics.Commands
                 throw new ArgumentException("Texture is not sampleable or aliases a render attachment.");
 
             int resource = texture is null ? -1 : Track(texture);
+
+            if (texture is not null) _textureSlots.EnsureCapacity(_textureSlots.Count + 1);
             _storage!.Add(new(CommandKind.Texture) { Texture = new(slot, resource) });
+            
+            if (texture is null) _textureSlots.Remove(slot);
+            else _textureSlots.Add(slot);
         }
 
         public void SetSampler(int slot, Sampler? sampler)
@@ -159,6 +169,7 @@ namespace MBG.Graphics.Commands
         public void UpdateBuffer<T>(Buffer<T> buffer, ReadOnlySpan<T> data, int elementOffset = 0) where T : unmanaged
         {
             EnsureRecording();
+            _device.RequireFeature(GraphicsFeatures.OrderedResourceUpdates);
             ArgumentNullException.ThrowIfNull(buffer);
             buffer.ValidateUpdate(data, elementOffset);
             int resource = Track(buffer);
@@ -176,6 +187,7 @@ namespace MBG.Graphics.Commands
         public void UpdateTexture(Texture2D texture, ReadOnlySpan<byte> data, int x, int y, int width, int height)
         {
             EnsureRecording();
+            _device.RequireFeature(GraphicsFeatures.OrderedResourceUpdates);
             ArgumentNullException.ThrowIfNull(texture);
             texture.ValidateUpdate(data, x, y, width, height);
             int resource = Track(texture);
@@ -213,6 +225,13 @@ namespace MBG.Graphics.Commands
             ArgumentOutOfRangeException.ThrowIfNegative(indexOffset);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(indexOffset, _indexCount - indexCount);
 
+            for (int i = 0; i < _bindings!.Textures.Count; i++)
+            {
+                var binding = _bindings.Textures[i];
+                if (!_textureSlots.Contains(binding.Slot))
+                    throw new InvalidOperationException($"Bind texture slot {binding.Slot} ('{binding.Name}') before drawing.");
+            }
+
             _storage!.Add(new(CommandKind.DrawIndexed)
             {
                 Draw = new(_pipeline, _vertices, _indices, indexCount, indexOffset, _indexFormat)
@@ -241,7 +260,9 @@ namespace MBG.Graphics.Commands
             _finished = true;
             _storage = null;
             _resources.Clear();
+            _textureSlots.Clear();
             _layout = null;
+            _bindings = null;
             _pass = null;
             _device.UnregisterWork(this);
         }

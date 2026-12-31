@@ -37,6 +37,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 GL.SamplerParameter(Handle, SamplerParameterName.TextureMagFilter, filter);
                 GL.SamplerParameter(Handle, SamplerParameterName.TextureWrapS, wrap);
                 GL.SamplerParameter(Handle, SamplerParameterName.TextureWrapT, wrap);
+                GLGraphicsDevice.CheckError("sampler creation");
             }
             catch
             {

@@ -35,14 +35,16 @@ flowchart TB
 All projects target `net11.0` with `ImplicitUsings` and `Nullable` enabled.
 `MBG.Platform` uses preview language syntax. Platform and the OpenGL backend enable
 unsafe code. Core, Engine, Game and Graphics declare no external package references.
-The diagram shows direct project references, including explicit references that
-are also reachable transitively. The benchmark project is not in `MBG.slnx`.
+The diagram shows production project references and Core/Engine tests. Graphics
+tests reference Graphics; OpenGL logic tests reference the OpenGL backend.
+The numeric benchmark project is not in `MBG.slnx`.
 
 | Project | External packages |
 | --- | --- |
 | `MBG.Core.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
 | `MBG.Core.Benchmarks` | `BenchmarkDotNet` 0.15.8 |
 | `MBG.Engine.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
+| `MBG.Graphics.Tests`, `MBG.Graphics.OpenGL.Tests` | `Microsoft.NET.Test.Sdk` 17.14.1, `xunit` 2.9.3, `xunit.runner.visualstudio` 3.1.1 |
 | `MBG.Platform` | `Hexa.NET.GLFW` 1.0.5 |
 | `MBG.Graphics.Backend.OpenGL` | `OpenTK.Graphics` 4.9.4 |
 
@@ -65,7 +67,8 @@ are also reachable transitively. The benchmark project is not in `MBG.slnx`.
 and an `AddPhysics` builder extension. See [motion and collisions](../game/README.md).
 `MBG.App` has an empty entry point. `MBG.Demo` renders a textured quad and drains
 window events without logging them; it does not parse command-line arguments. The repository contains
-Core and Engine test projects, plus the separate numeric benchmark project.
+Core, Engine, Graphics and OpenGL logic test projects, plus the separate numeric
+benchmark project.
 
 `MBG.Graphics` is independent of windowing and native graphics packages. Its device
 owns graphics resources and delegates rendering through public backend contracts. Pipelines

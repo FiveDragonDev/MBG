@@ -38,10 +38,12 @@ namespace MBG.Platform.Windowing.GLFWBackend
         {
             EnsureAvailable();
 
-            var window = GLFWWindow.Create(info, _configureNativeWindow);
+            var window = GLFWWindow.Create(this, info, _configureNativeWindow);
             _windows.Add(window);
             return window;
         }
+
+        internal void Unregister(GLFWWindow window) => _windows.Remove(window);
 
         internal static unsafe InvalidOperationException NativeError(string operation)
         {
@@ -73,15 +75,25 @@ namespace MBG.Platform.Windowing.GLFWBackend
             if (_disposed) return;
             EnsureAvailable();
 
-            foreach (var window in _windows) window.Dispose();
+            _disposed = true;
+            List<Exception> errors = [];
+            foreach (var window in _windows.ToArray())
+            {
+                try { window.Dispose(); }
+                catch (Exception error) { errors.Add(error); }
+            }
             _windows.Clear();
             
             lock (_lifetimeLock)
             {
-                if (--_instances == 0) GLFW.Terminate();
+                if (--_instances == 0)
+                {
+                    try { GLFW.Terminate(); }
+                    catch (Exception error) { errors.Add(error); }
+                }
             }
             
-            _disposed = true;
+            if (errors.Count != 0) throw new AggregateException(errors);
         }
     }
 }

@@ -10,6 +10,7 @@ For callback contexts and access lifetimes, see the [ECS system API](engine/ecs-
 
 - [Projects and dependencies](architecture/README.md) — assembly references, external packages, engine call chain.
 - [Rendering and backend contracts](architecture/graphics.md) — resources, vertex formats, command submission and OpenGL execution.
+- [Graphics integration results](architecture/graphics-integration.md) — verified scenarios, measurements and remaining limits.
 - [Windows and events](platform/README.md) — GLFW setup, event payloads, framebuffer sizing and lifetime.
 
 ## Numeric types

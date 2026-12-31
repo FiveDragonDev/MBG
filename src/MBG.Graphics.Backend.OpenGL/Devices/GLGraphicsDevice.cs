@@ -35,7 +35,6 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             public void Dispose() { }
         }
 
-
         GraphicsDeviceInformation IGraphicsDeviceBackend.Information => Information;
         IRenderCommandBackend IGraphicsDeviceBackend.Commands => this;
 
@@ -43,6 +42,8 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         internal int MaxTextureSize { get; }
 
         public OpenGLDeviceInformation Information { get; }
+
+        private static readonly HashSet<GLFWWindow> _ownedWindows = [];
 
         private readonly HashSet<int> _enabledAttributes = [];
         private readonly Dictionary<int, int> _textures = [];
@@ -140,6 +141,8 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             try
             {
                 _vertexArray = GL.GenVertexArray();
+                CheckError("vertex array creation");
+                GL.Disable(EnableCap.ScissorTest);
                 
                 if (options.SrgbCapable) GL.Enable(EnableCap.FramebufferSrgb);
                 else GL.Disable(EnableCap.FramebufferSrgb);
@@ -167,6 +170,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                 {
                     GL.ActiveTexture(TextureUnit.Texture0 + slot);
                     GL.BindTexture(TextureTarget.Texture2D, 0);
+                    GL.BindSampler(slot, 0);
                 }
                 GL.ActiveTexture(TextureUnit.Texture0);
             }
@@ -204,6 +208,10 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             if (window is not GLFWWindow glfwWindow)
                 throw new NotSupportedException("This OpenGL adapter requires a GLFW window.");
 
+            _ = glfwWindow.Handle;
+            if (!_ownedWindows.Add(glfwWindow))
+                throw new InvalidOperationException("The window's OpenGL context already has a device.");
+
             var previous = GLFW.GetCurrentContext();
             try
             {
@@ -213,6 +221,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             }
             catch
             {
+                _ownedWindows.Remove(glfwWindow);
                 GLFW.MakeContextCurrent(previous);
                 throw;
             }
@@ -257,10 +266,12 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             if (_swapInterval != interval)
             {
                 GLFW.SwapInterval(interval);
+                CheckWindowError("setting swap interval");
                 _swapInterval = interval;
             }
 
             GLFW.SwapBuffers(_window.Handle);
+            CheckWindowError("presentation");
         }
 
         void IGraphicsDeviceBackend.ValidateAccess() => ValidateAccess();
@@ -285,6 +296,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             if (color is not null)
             {
                 _passFramebuffer = GL.GenFramebuffer();
+                CheckError("framebuffer creation");
 
                 GL.BindFramebuffer(FramebufferTarget.Framebuffer, _passFramebuffer);
                 GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
@@ -295,6 +307,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                         TextureTarget.Texture2D, ((GLTexture2DBackend)depth).Handle, 0);
 
                 GL.DrawBuffer(DrawBufferMode.ColorAttachment0);
+                CheckError("framebuffer attachment setup");
 
                 if (GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != FramebufferErrorCode.FramebufferComplete)
                     throw new InvalidOperationException("Offscreen framebuffer is incomplete.");
@@ -323,10 +336,11 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
         private void EndPass()
         {
-            GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-            if (_passFramebuffer != 0) GL.DeleteFramebuffer(_passFramebuffer);
+            int framebuffer = _passFramebuffer;
             _passFramebuffer = 0;
             _passHasDepth = false;
+            try { GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0); }
+            finally { if (framebuffer != 0) GL.DeleteFramebuffer(framebuffer); }
         }
         void IRenderCommandBackend.EndRenderPass() => EndPass();
         void IRenderCommandBackend.AbortSubmission() { MakeCurrent(); EndPass(); }
@@ -517,6 +531,24 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         {
             ValidateAccess();
             GLFW.MakeContextCurrent(_window.Handle);
+            CheckWindowError("context activation");
+        }
+
+        private static unsafe void CheckWindowError(string operation)
+        {
+            byte* description = null;
+            int code = GLFW.GetError(&description);
+            if (code != 0)
+                throw new InvalidOperationException($"GLFW {operation} failed (0x{code:X}): {System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)description)}");
+        }
+
+        internal static void CheckError(string operation)
+        {
+            var error = GL.GetError();
+            if (error == ErrorCode.NoError) return;
+            List<ErrorCode> errors = [error];
+            while ((error = GL.GetError()) != ErrorCode.NoError) errors.Add(error);
+            throw new InvalidOperationException($"OpenGL {operation} failed: {string.Join(", ", errors)}.");
         }
 
         private void DetachDebugOutput()
@@ -543,10 +575,20 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             try
             {
                 try { GL.Finish(); } catch (Exception error) { errors.Add(error); }
+                try { EndPass(); } catch (Exception error) { errors.Add(error); }
                 try { DetachDebugOutput(); } catch (Exception error) { errors.Add(error); }
                 try { GL.DeleteVertexArray(_vertexArray); } catch (Exception error) { errors.Add(error); }
             }
-            finally { _disposed = true; }
+            finally
+            {
+                _disposed = true;
+                _ownedWindows.Remove(_window);
+                _textures.Clear();
+                _samplers.Clear();
+                _enabledAttributes.Clear();
+                _layout = null;
+                _vertices = _indices = null;
+            }
 
             if (errors.Count != 0) throw new AggregateException(errors);
         }

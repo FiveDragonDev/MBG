@@ -78,20 +78,19 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
         private static int CompileShader(ShaderType type, string src)
         {
             int shader = GL.CreateShader(type);
-
-            GL.ShaderSource(shader, src);
-
-            GL.CompileShader(shader);
-
-            GL.GetShader(shader, ShaderParameter.CompileStatus, out int ok);
-            if (ok == 0)
+            try
             {
-                string log = GL.GetShaderInfoLog(shader);
-                GL.DeleteShader(shader);
-                throw new InvalidOperationException($"{type} compile error: " + log);
+                GL.ShaderSource(shader, src);
+                GL.CompileShader(shader);
+                GL.GetShader(shader, ShaderParameter.CompileStatus, out int ok);
+                if (ok == 0) throw new InvalidOperationException($"{type} compile error: " + GL.GetShaderInfoLog(shader));
+                return shader;
             }
-
-            return shader;
+            catch
+            {
+                GL.DeleteShader(shader);
+                throw;
+            }
         }
 
         public void Dispose() => _device.DeleteProgram(_handle);

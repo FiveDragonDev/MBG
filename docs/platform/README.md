@@ -2,14 +2,14 @@
 
 [Documentation index](../README.md) | [Rendering](../architecture/graphics.md)
 
-`MBG.Platform.Windows` defines `IWindowSystem`, `IWindow`, `WindowCreateInfo` and
-`WindowEvent`. `MBG.Platform.Windows.GLFWBackend` implements them using GLFW.
+`MBG.Platform.Windowing` defines `IWindowSystem`, `IWindow`, `WindowCreateInfo` and
+`WindowEvent`. `MBG.Platform.Windowing.GLFWBackend` implements them using GLFW.
 
 ## Creation and lifetime
 
 ```csharp
-using MBG.Platform.Windows;
-using MBG.Platform.Windows.GLFWBackend;
+using MBG.Platform.Windowing;
+using MBG.Platform.Windowing.GLFWBackend;
 
 using IWindowSystem windows = new GLFWWindowSystem();
 using IWindow window = windows.CreateWindow(new WindowCreateInfo
@@ -34,7 +34,8 @@ then call `graphics.CreateDevice(window)` with the same backend instance.
 All active GLFW window systems must be created on the same thread. Window access,
 event pumping and graphics operations run on that thread; use the main thread on
 platforms that require it. The first system initializes GLFW, and disposing the
-last system terminates it. A system disposes its remaining windows on disposal.
+last system terminates it. A system disposes its remaining windows on disposal;
+individually disposed windows are removed from its registry immediately.
 Dispose graphics resources and devices before their windows.
 
 | Creation property | Default / behavior |
@@ -80,11 +81,13 @@ retained. Programmatic `Close()` sets the flag directly and does not enqueue a
 
 ## Framebuffer sizing
 
-`Width`/`Height` are window dimensions; `GetFramebufferSize()` returns both
-pixel dimensions with one native query. `FramebufferWidth`/`FramebufferHeight` are
-pixel dimensions and can differ under display scaling. Use framebuffer dimensions
-for `PresentationTarget.Resize` and viewports. Skip rendering when either is zero;
-`Resize` accepts only positive dimensions. The demo waits for events in this state.
+`Width`/`Height` are window dimensions; `FramebufferSize` returns both pixel
+dimensions with one native query and can differ under display scaling. The OpenGL
+surface queries this property and `FramebufferGeneration` during acquisition and
+submission/presentation validation. `TryAcquireFrame` returns false for zero-size
+or minimized drawables; the demo then waits for events. Targets are frame-scoped:
+there is no `PresentationTarget.Resize`. A resize invalidates acquired work, even
+when dimensions subsequently return to their old values. Cancel and re-record.
 
 `GLFWWindow.Handle` is borrowed. Access validates the creating thread and
 window lifetime; retaining the native pointer does not extend that lifetime.

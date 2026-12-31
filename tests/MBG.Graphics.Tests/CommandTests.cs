@@ -34,8 +34,13 @@ namespace MBG.Graphics.Tests
             public bool FailDispose { get; set; }
             public bool FailRetirement { get; set; }
             public bool FailPass { get; set; }
+            public bool FailAbort { get; set; }
             public int Aborts { get; private set; }
-            public void AbortSubmission() => Aborts++;
+            public void AbortSubmission()
+            {
+                Aborts++;
+                if (FailAbort) throw new InvalidOperationException("Injected abort failure.");
+            }
             public List<FakeResource> Resources { get; } = [];
             public bool Disposed { get; private set; }
 
@@ -52,7 +57,13 @@ namespace MBG.Graphics.Tests
                 Events.Add("idle");
                 var callbacks = _retirements.ToArray();
                 _retirements.Clear();
-                foreach (var callback in callbacks) callback();
+                List<Exception> errors = [];
+                foreach (var callback in callbacks)
+                {
+                    try { callback(); }
+                    catch (Exception error) { errors.Add(error); }
+                }
+                if (errors.Count != 0) throw new AggregateException(errors);
             }
 
             public void ValidateAccess() { }
@@ -202,8 +213,13 @@ namespace MBG.Graphics.Tests
             public DrawableInfo Drawable = new(1, 1, 0, true);
             public int Presents;
             public bool Disposed;
+            public bool FailPresent;
             public DrawableInfo GetDrawable() => Drawable;
-            public void Present(PresentMode mode) => Presents++;
+            public void Present(PresentMode mode)
+            {
+                Presents++;
+                if (FailPresent) throw new InvalidOperationException("Injected presentation failure.");
+            }
             public void Dispose() => Disposed = true;
         }
         private static PresentationSurface MakeSurface(GraphicsDevice device, int width, int height) =>
@@ -331,6 +347,111 @@ namespace MBG.Graphics.Tests
             Assert.Throws<InvalidOperationException>(() => device.Submit(commands));
         }
         private static readonly VertexLayout Layout = VertexLayout.For<float>(new VertexAttribute(0, 0, VertexFormat.F32));
+
+        [Fact]
+        public void RequiredTexturesAreValidatedPerDrawAndResetPerPass()
+        {
+            using var device = new GraphicsDevice(new FakeBackend());
+            using var surface = MakeSurface(device, 4, 4);
+            Assert.True(surface.TryAcquireFrame(out var frame));
+            using var encoder = device.CreateCommandEncoder();
+            using var pipeline = device.CreateGraphicsPipeline().WithShaders(Code, Code).WithLayout(Layout)
+                .WithBindingLayout(new(new TextureBinding("image", 2))).Build();
+            using var vertices = device.CreateBuffer<float>(BufferUsage.Vertex, 3);
+            using var indices = device.CreateBuffer<ushort>(BufferUsage.Index, [0, 1, 2]);
+            using var texture = device.CreateTexture2D(1, 1, TextureFormat.RGBA8);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                encoder.BeginRenderPass(frame.ColorTarget);
+                encoder.SetPipeline(pipeline);
+                encoder.SetVertexBuffer(0, vertices);
+                encoder.SetIndexBuffer(indices);
+                Assert.Throws<InvalidOperationException>(() => encoder.DrawIndexed(3));
+                encoder.SetTexture(2, texture);
+                encoder.DrawIndexed(3);
+                encoder.SetTexture(2, null);
+                Assert.Throws<InvalidOperationException>(() => encoder.DrawIndexed(3));
+                encoder.SetTexture(2, texture);
+                if (pass == 1) texture.Dispose(); // Existing binding remains valid.
+                encoder.DrawIndexed(3);
+                encoder.EndRenderPass();
+            }
+            using var commands = encoder.Finish();
+            device.Submit(commands);
+            frame.Present();
+        }
+
+        [Fact]
+        public void FailedPresentIsTerminalAndOldCancellationDoesNotCancelNextFrame()
+        {
+            using var device = new GraphicsDevice(new FakeBackend());
+            var native = new FakeSurface { FailPresent = true };
+            using var surface = new PresentationSurface(device, native);
+            Assert.True(surface.TryAcquireFrame(out var frame));
+            Assert.Throws<InvalidOperationException>(() => frame.Present());
+            Assert.Throws<InvalidOperationException>(() => frame.Present());
+            Assert.True(surface.TryAcquireFrame(out var next));
+            frame.Dispose();
+            native.FailPresent = false;
+            next.Present();
+            Assert.Equal(2, native.Presents);
+        }
+
+        [Fact]
+        public void PipelineCreationAndTemporaryShaderCleanupErrorsAreBothPreserved()
+        {
+            var backend = new FakeBackend { FailPipeline = true, FailDispose = true };
+            using var device = new GraphicsDevice(backend);
+            var error = Assert.Throws<AggregateException>(() => device.CreateGraphicsPipeline()
+                .WithShaders(Code, Code).WithLayout(Layout).Build()).Flatten();
+            Assert.Contains(error.InnerExceptions, e => e is ArgumentException);
+            Assert.Contains(error.InnerExceptions, e => e is InvalidOperationException);
+            Assert.Equal(1, Assert.Single(backend.Resources).Deletions);
+        }
+
+        [Fact]
+        public void ExecutionAbortAndMultipleDeletionFailuresStillReleaseAllStorage()
+        {
+            var backend = new FakeBackend { FailClear = true, FailAbort = true, FailDispose = true };
+            using var device = new GraphicsDevice(backend);
+            using var surface = MakeSurface(device, 4, 4);
+            Assert.True(surface.TryAcquireFrame(out var frame));
+            using var encoder = device.CreateCommandEncoder();
+            var t1 = device.CreateTexture2D(1, 1, TextureFormat.RGBA8);
+            var t2 = device.CreateTexture2D(1, 1, TextureFormat.RGBA8);
+            encoder.BeginRenderPass(frame.ColorTarget);
+            encoder.SetTexture(0, t1); encoder.SetTexture(1, t2); encoder.Clear(0, 0, 0);
+            encoder.EndRenderPass();
+            using var commands = encoder.Finish(); t1.Dispose(); t2.Dispose();
+            var error = Assert.Throws<AggregateException>(() => device.Submit(commands)).Flatten();
+            Assert.Equal(4, error.InnerExceptions.Count);
+            Assert.All(backend.Resources, resource => Assert.Equal(1, resource.Deletions));
+            commands.Dispose(); encoder.Dispose(); frame.Dispose();
+            Assert.True(surface.TryAcquireFrame(out var next));
+            using var replacement = device.CreateCommandEncoder();
+            replacement.BeginRenderPass(next.ColorTarget); replacement.EndRenderPass();
+            using var newCommands = replacement.Finish(); device.Submit(newCommands); next.Present();
+            Assert.Throws<InvalidOperationException>(() => device.Submit(commands));
+        }
+
+        [Fact]
+        public void UnsupportedResourceFeaturesFailBeforeBackendAllocationOrRecording()
+        {
+            var backend = new FakeBackend
+            {
+                Information = new("fake", "1", "1", "fake", "fake", 16, 8, 8, GraphicsFeatures.None)
+            };
+            using var device = new GraphicsDevice(backend);
+            Assert.Throws<NotSupportedException>(() => device.CreateSampler());
+            Assert.Throws<NotSupportedException>(() => device.CreateTexture2D(1, 1, TextureFormat.RGBA8));
+            Assert.Empty(backend.Resources);
+            using var buffer = device.CreateBuffer<byte>(BufferUsage.Vertex, 1);
+            using var encoder = device.CreateCommandEncoder();
+            Assert.Throws<NotSupportedException>(() => encoder.UpdateBuffer(buffer, new byte[] { 1 }));
+            using var commands = encoder.Finish();
+            device.Submit(commands);
+            Assert.Empty(backend.Events);
+        }
 
         [Fact]
         public void BuilderSnapshotsAndRepeatedBuildsAreIndependent()
@@ -566,7 +687,8 @@ namespace MBG.Graphics.Tests
         [Fact]
         public void KnownLimitsAndInvalidDescriptorsFailDuringRecordingOrCreation()
         {
-            var backend = new FakeBackend { Information = new("fake", "1", "1", "", "", 8, 2, 4, GraphicsFeatures.None) };
+            var backend = new FakeBackend { Information = new("fake", "1", "1", "", "", 8, 2, 4,
+                GraphicsFeatures.Textures2D | GraphicsFeatures.Samplers | GraphicsFeatures.OrderedResourceUpdates) };
             using var device = new GraphicsDevice(backend);
             using var surface = MakeSurface(device, 1, 1);
             surface.TryAcquireFrame(out var frame);

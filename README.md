@@ -16,13 +16,13 @@ dotnet test MBG.slnx -c Release --no-build
 dotnet run --project examples/MBG.Demo -c Release
 ```
 
-The solution includes the Core and Engine test projects. The demo requires a
+The solution includes Core, Engine, Graphics and OpenGL logic test projects. The demo requires a
 desktop session and an OpenGL 3.3 driver. It opens an 800 × 600 window, draws a
 textured quad using two indexed triangles, and exits when the window closes.
 Its entry point currently ignores command-line arguments. `MBG.App` has an empty
 entry point.
 
-The benchmark project is outside the solution and builds separately:
+The numeric benchmark project is outside the solution and builds separately:
 
 ```sh
 dotnet run --project tests/MBG.Core.Benchmarks -c Release -- --filter '*'
@@ -64,19 +64,52 @@ or the [motion and collision setup](docs/game/README.md#setup).
 
 Construct `var graphics = new OpenGLBackend(options)`, then use
 `graphics.CreateWindowSystem()`, `windows.CreateWindow(windowInfo)` and
-`graphics.CreateDevice(window)`. For each frame:
+`graphics.CreateDevice(window)`, then `graphics.CreateSurface(device, window)`.
+With a pipeline, texture, sampler and vertex/index buffers created as in the
+[demo](examples/MBG.Demo/Program.cs), the complete frame loop is:
 
-```text
-ProcessEvents → PollEvents → read framebuffer dimensions
-Resize target → CreateCommandEncoder → BeginRenderPass
-Clear → SetPipeline → SetTexture → SetVertexBuffer → SetIndexBuffer → DrawIndexed
-EndRenderPass → Finish → Submit → Present
+```csharp
+while (window.IsOpen)
+{
+    windows.ProcessEvents();
+    _ = window.PollEvents();
+    if (!window.IsOpen) break;
+    if (!surface.TryAcquireFrame(out var acquired))
+    {
+        windows.WaitEvents();
+        continue;
+    }
+    using var frame = acquired;
+    using var encoder = device.CreateCommandEncoder();
+    encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
+    {
+        ColorLoad = AttachmentLoadOperation.Clear,
+        ClearColor = new(0, 0, 0, 1)
+    });
+    encoder.SetPipeline(pipeline);
+    encoder.SetTexture(0, texture);
+    encoder.SetSampler(0, sampler);
+    encoder.SetVertexBuffer(0, vertices);
+    encoder.SetIndexBuffer(indices);
+    encoder.DrawIndexed(indices.ElementCount);
+    encoder.EndRenderPass();
+    using var commands = encoder.Finish();
+    device.Submit(commands);
+    frame.Present(PresentMode.VSync);
+}
 ```
 
-Skip rendering when either framebuffer dimension is zero. Use window and graphics
+The loop uses `MBG.Graphics.Rendering` and `MBG.Graphics.Devices`. Frame acquisition
+handles zero-size/minimized drawables; there is no manual presentation-target resize.
+Use window and graphics
 operations on the creating thread; use the main thread where required by GLFW.
 Dispose graphics resources/device before the window, and the window before the
-window system. Resources belong to one device.
+window system. Dispose the surface before the device. Resources belong to one device.
+Public resource disposal forbids new use, but recorded work keeps its dependencies
+alive. `using` on frames, encoders and command buffers cancels skipped/failed work.
+Immediate `resource.Update` consumes data now; `encoder.UpdateBuffer/UpdateTexture`
+copies data for ordered execution at Submit. Declare shader inputs with immutable
+`PipelineLayout` and bind textures and samplers separately.
 
 See [rendering and backend contracts](docs/architecture/graphics.md),
 [window and event handling](docs/platform/README.md), and the

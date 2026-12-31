@@ -53,6 +53,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
 
                 if (data.IsEmpty) GL.BufferData(target, byteSize, nint.Zero, hint);
                 else GL.BufferData(target, byteSize, ref MemoryMarshal.GetReference(data), hint);
+                GLGraphicsDevice.CheckError("buffer creation");
 
                 return buffer;
             }

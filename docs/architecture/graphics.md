@@ -364,8 +364,8 @@ output to `System.Diagnostics.Trace`. The delegate stays rooted until unregister
 at device disposal (or failed initialization). Debug extensions are not required
 for ordinary rendering; a debug context without KHR/core output remains usable.
 
-The old static `GLGraphicsDevice.ConfigureWindow/CreateGLDevice` pair is obsolete
-and retained only for source migration with default options. The primary API is
+The old static `GLGraphicsDevice.ConfigureWindow/CreateGLDevice` pair is removed.
+The primary API is
 `OpenGLBackend`. Advanced composition can pass **that instance's** `ConfigureWindow`
 to `GLFWWindowSystem` and later call its `CreateDevice`; no global options exist.
 
@@ -419,7 +419,8 @@ encoder.DrawIndexed(indexCount);
 In GLSL 3.3 declare `uniform sampler2D image;` and sample it with
 `texture(image, uv)`. The input must be active in the linked shader.
 Draws retain their pipeline and therefore its immutable mapping. Texture slots used
-by a draw must be bound by the caller.
+by a draw must be bound by the caller; `DrawIndexed` rejects missing or explicitly
+unbound required slots during recording. A new pass starts with empty bindings.
 
 ## Buffer and draw ranges
 
@@ -546,9 +547,10 @@ for encoders, buffers and resources; no public Reset or reusable buffer is intro
 
 ### CPU recording/dispatch measurements
 
-Run `dotnet run --project tests/MBG.Graphics.Benchmarks -c Release`. This standalone
-harness uses a non-logging fake backend, `Stopwatch.GetTimestamp` and
-`GC.GetAllocatedBytesForCurrentThread`. Tiered compilation is disabled in this project.
+These integration measurements used a temporary standalone harness with a non-logging
+fake backend, `Stopwatch.GetTimestamp` and `GC.GetAllocatedBytesForCurrentThread`.
+Tiered compilation was disabled. The harness was removed after verification;
+the results and methodology are retained here.
 Each case warms up 1000 complete record/submit/present cycles. Resource creation is
 outside measurement. Recording includes encoder creation, bindings, Finish and encoder
 Dispose. Submit includes CPU dispatch and immediate retirement; presentation and terminal
@@ -556,30 +558,37 @@ buffer Dispose are outside timed regions. Each draw is preceded by one texture b
 (stream length = 2 * draws + 2). Unique resources count pipeline, vertex/index buffers
 and textures; the pipeline's shader dependency is not a separate table entry.
 
-Example local run: .NET 11.0.1, Windows 10.0.26300, x64, Release:
+Current integration run (2026-12-31): .NET 11.0.1, Windows 10.0.26300, x64, Release.
+The previously documented harness was absent from the repository. Earlier numbers
+are not a reproducible baseline.
 
 | Draws | Unique resources | Iterations | Record µs/stream | Record B/stream | Submit µs/stream | Submit B/stream |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 4 | 10000 | 1.475 | 632 | 0.259 | 56 |
-| 100 | 4 | 10000 | 11.981 | 632 | 4.176 | 56 |
-| 100 | 103 | 10000 | 22.521 | 14872 | 4.714 | 56 |
-| 10000 | 4 | 1000 | 1237.907 | 632 | 432.849 | 56 |
-| 10000 | 103 | 1000 | 957.405 | 14872 | 318.454 | 56 |
+| 1 | 4 | 10000 | 1.542 | 920 | 0.303 | 56 |
+| 100 | 4 | 10000 | 19.420 | 920 | 5.090 | 56 |
+| 100 | 103 | 10000 | 30.945 | 15160 | 6.045 | 56 |
+| 10000 | 4 | 1000 | 2017.664 | 920 | 486.756 | 56 |
+| 10000 | 103 | 1000 | 2257.479 | 15160 | 527.351 | 56 |
 
 These are single-process sample averages, not statistical performance guarantees or
 an old/new speedup comparison. Timing is sensitive to scheduling, CPU frequency and GC;
-the faster 103-resource large case does not establish a resource-count optimization.
+separate runs on this machine showed substantial timing variation.
 The observed allocation volume stays constant with command count at fixed resource
 count after pool warmup. Unique-resource dictionary growth still allocates; so do
 encoder/storage/buffer wrappers and the one retirement delegate per submission.
 Cold pools, capacity growth, overlapping in-flight work and pool eviction can allocate
 arrays. This is not a zero-allocation API. The fake backend measures CPU recording and
 dispatch overhead only, **not GPU rendering or real OpenGL execution costs**.
+An additional 50,000-cycle test collected all 30 sampled encoder/buffer/frame/target/
+temporary-texture/pass objects after full GC. Managed heap delta was 1,264 bytes,
+including the growing weak-reference probe list. This bounded observation is not
+a proof of leak freedom. Native measurements and their methodology are in the
+[integration report](graphics-integration.md).
 
 ### OpenGL context and state ownership
 
 Each OpenGL backend exclusively manages the GL state of its window context; use
-one device per context. Switching to another device/context does not invalidate
+one device per context (a second live device is rejected). Switching to another device/context does not invalidate
 either device's cache. The borrowed platform window handle is not a graphics raw
 GL interop contract. No such interop API currently exists: externally mutating the
 backend's context state is unsupported. A future interop entry point must explicitly
@@ -605,8 +614,32 @@ bindings, or unbinds the current program before deletion, so reused native handl
 cannot produce stale cache hits. Passes still start with empty texture bindings.
 
 Attribute, texture-unit and texture-size limits are queried once per device.
+Scissor testing is disabled at device initialization and has no public mutation API.
+Resource creation checks native GL errors before publishing handles; failure deletes
+the allocation. These checks are not added before each draw. GLFW context/swap errors
+are surfaced as exceptions; a native presentation attempt is terminal on failure.
 Swap interval is set on first presentation and only when its requested value
 changes thereafter, independently for each context: VSync uses 1, Immediate 0.
+
+## Migration from the original API
+
+| Original usage | Current usage |
+| --- | --- |
+| Static `GLGraphicsDevice.ConfigureWindow/CreateGLDevice` | One `OpenGLBackend(options)` shared by window setup and device creation |
+| `MBG.Platform.Windows` | `MBG.Platform.Windowing` |
+| Persistent presentation target and manual `Resize` | `CreateSurface` → `TryAcquireFrame` → `frame.ColorTarget` |
+| Device/command presentation coupling | `device.Submit(commands)` followed separately by `frame.Present(mode)` |
+| `GraphicsPipelineDescriptor` builder | `GraphicsPipelineBuilder`; `ToDescription()` produces an immutable snapshot |
+| Mutable shader texture-name/slot configuration | `WithBindingLayout(new PipelineLayout(new TextureBinding(name, slot)))` before Build |
+| Texture filtering/addressing creation arguments | `CreateSampler(SamplerDescription)` and `SetSampler(slot, sampler)` |
+| Initial arrays required for buffers | `CreateBuffer<T>(usage, elementCount, updateHint)` plus immediate or recorded updates |
+| Abandoned recordings without cleanup | `using` for encoder, command buffer and frame; Dispose cancels unsubmitted work |
+
+Keep public resources alive until their last **new** binding/update/creation use.
+Existing recorded work and pipeline shader dependencies survive public disposal.
+Bind every required texture slot per pass; an explicit sampler remains optional.
+Use the [README loop](../../README.md#rendering-usage) or the complete
+[demo](../../examples/MBG.Demo/Program.cs), which includes offscreen rendering and ordered uploads.
 
 ## Verification
 
@@ -620,7 +653,9 @@ acceptance (including rejection of version fallback), resolved layout validation
 shared-program A/B/A mapping and render-state cache transitions without native initialization.
 These are backend logic tests with injected uniform/state sinks, not driver rendering
 tests. Run `dotnet run --project examples/MBG.Demo` for interactive native rendering.
-Use `-- --smoke` to render three offscreen → presentation frames in a hidden window and exit.
+The demo has no smoke command-line option. Temporary native verification programs
+are kept outside the production projects and removed after use; see the
+[integration results](graphics-integration.md) for what was actually tested.
 Frontend tests additionally cover snapshot isolation, repeated Build, state presets,
 capability rejection and dependency cleanup after pipeline creation failure.
 

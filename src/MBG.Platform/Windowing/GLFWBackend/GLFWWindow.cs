@@ -84,6 +84,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
         public long FramebufferGeneration { get; private set; }
 
         private readonly GLFWwindowPtr _nativeHandle;
+        private readonly GLFWWindowSystem _system;
         private readonly int _threadId = Environment.CurrentManagedThreadId;
 
         private List<WindowEvent> _active = [with(16)];
@@ -103,8 +104,9 @@ namespace MBG.Platform.Windowing.GLFWBackend
                 throw new InvalidOperationException("Window operations must run on the creating thread.");
         }
 
-        private GLFWWindow(GLFWwindowPtr handle)
+        private GLFWWindow(GLFWWindowSystem system, GLFWwindowPtr handle)
         {
+            _system = system;
             _nativeHandle = handle;
 
             unsafe
@@ -127,7 +129,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
             }
         }
 
-        internal static GLFWWindow Create(WindowCreateInfo info, Action? configureNativeWindow)
+        internal static GLFWWindow Create(GLFWWindowSystem system, WindowCreateInfo info, Action? configureNativeWindow)
         {
             ArgumentNullException.ThrowIfNull(info);
             ArgumentNullException.ThrowIfNull(info.Title);
@@ -174,7 +176,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
 
                 try
                 {
-                    GLFWWindow window = new(handle);
+                    GLFWWindow window = new(system, handle);
 
                     switch (info.State)
                     {
@@ -214,21 +216,17 @@ namespace MBG.Platform.Windowing.GLFWBackend
             EnsureThread();
             if (_disposed) return;
 
-            unsafe
+            // DestroyWindow removes callbacks too. Keep their delegates rooted through native teardown.
+            // Detach the managed owner even if the native binding reports a cleanup failure.
+            try { GLFW.DestroyWindow(_nativeHandle); }
+            finally
             {
-                GLFW.SetWindowPosCallback(Handle, (delegate*<GLFWwindow*, int, int, void>)null);
-                GLFW.SetWindowSizeCallback(Handle, (delegate*<GLFWwindow*, int, int, void>)null);
-                GLFW.SetFramebufferSizeCallback(Handle, (delegate*<GLFWwindow*, int, int, void>)null);
-                GLFW.SetWindowCloseCallback(Handle, (delegate*<GLFWwindow*, void>)null);
-                GLFW.SetWindowFocusCallback(Handle, (delegate*<GLFWwindow*, int, void>)null);
+                _disposed = true;
+                _system.Unregister(this);
+                _active.Clear();
+                _staging.Clear();
+                GC.KeepAlive(this);
             }
-
-            GLFW.DestroyWindow(Handle);
-
-            _disposed = true;
-
-            _active.Clear();
-            _staging.Clear();
         }
     }
 }

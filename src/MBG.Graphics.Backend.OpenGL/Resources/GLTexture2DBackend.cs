@@ -60,6 +60,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
 
                 if (data.IsEmpty) GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, pixelType, nint.Zero);
                 else GL.TexImage2D(TextureTarget.Texture2D, 0, storage, width, height, 0, pixels, pixelType, ref MemoryMarshal.GetReference(data));
+                GLGraphicsDevice.CheckError("texture creation");
 
                 return new(device, handle, width, height, format);
             }

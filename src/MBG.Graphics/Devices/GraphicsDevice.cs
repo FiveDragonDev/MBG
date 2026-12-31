@@ -60,6 +60,7 @@ namespace MBG.Graphics.Devices
             EnsureAvailable();
             description ??= new();
             description.Validate();
+            RequireFeature(GraphicsFeatures.Samplers);
             return new(this, _backend.CreateSampler(description), description);
         }
 
@@ -85,6 +86,7 @@ namespace MBG.Graphics.Devices
             if (description.Usage == 0 || (description.Usage & ~(TextureUsage.Sampled | TextureUsage.RenderTarget)) != 0)
                 throw new ArgumentOutOfRangeException(nameof(description));
 
+            RequireFeature(GraphicsFeatures.Textures2D);
             return new(this, _backend.CreateTexture2D(description, data), description.Usage);
         }
 
@@ -128,26 +130,30 @@ namespace MBG.Graphics.Devices
                 throw new ArgumentException("Shader belongs to another device.", nameof(description));
 
             var shader = description.Shader ?? CreateShaderProgram(description.VertexShader!, description.FragmentShader!);
+
+            IGraphicsPipelineBackend? backend = null;
+            GraphicsPipeline pipeline;
             try
             {
                 shader.EnsureAvailable();
-                var backend = _backend.CreatePipeline(description, shader._backend);
-
+                backend = _backend.CreatePipeline(description, shader._backend);
+                pipeline = new(this, description, shader, backend);
+            }
+            catch (Exception creationError)
+            {
                 try
                 {
-                    return new(this, description, shader, backend);
+                    Cleanup.Run([
+                        () => backend?.Dispose(),
+                        () => { if (description.Shader is null) shader.Dispose(); }
+                    ]);
                 }
-                catch
-                {
-                    backend.Dispose();
-                    throw;
-                }
+                catch (Exception cleanupError) { throw new AggregateException(creationError, cleanupError); }
+                throw;
             }
-            finally
-            {
-                if (description.Shader is null)
-                    shader.Dispose();
-            }
+
+            if (description.Shader is null) shader.Dispose();
+            return pipeline;
         }
 
         public void Submit(CommandBuffer commands)
@@ -171,6 +177,12 @@ namespace MBG.Graphics.Devices
             ObjectDisposedException.ThrowIf(IsDisposed, this);
 
             _backend.ValidateAccess();
+        }
+
+        internal void RequireFeature(GraphicsFeatures feature)
+        {
+            if (Information is { } info && (info.ImplementedFeatures & feature) != feature)
+                throw new NotSupportedException($"The device does not support {feature}.");
         }
 
         public void Dispose()
