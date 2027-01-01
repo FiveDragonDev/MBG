@@ -10,7 +10,7 @@ using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Textures;
 using MBG.Graphics.Resources.Vertices;
-using MBG.Platform.Windowing;
+using MBG.Platform.Backend.GLFW.Windowing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -60,8 +60,8 @@ namespace MBG.Demo
                 Profile = OpenGLProfile.Core,
             });
 
-            using var windowSystem = graphics.CreateWindowSystem();
-            using var window = windowSystem.CreateWindow(new()
+            using var windowSystem = new GLFWWindowSystem();
+            using var window = graphics.CreateWindow(windowSystem, new()
             {
                 Title = "MBG.Demo",
                 Width = 800,

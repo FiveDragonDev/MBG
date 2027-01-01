@@ -1,8 +1,8 @@
-﻿using Hexa.NET.GLFW;
+﻿using MBG.Platform.Windowing;
 
-namespace MBG.Platform.Windowing.GLFWBackend
+namespace MBG.Platform.Backend.GLFW.Windowing
 {
-    public sealed class GLFWWindowSystem : IWindowSystem
+    public sealed class GLFWWindowSystem : IOpenGLWindowSystem
     {
         private readonly Action? _configureNativeWindow;
 
@@ -26,7 +26,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
 
                 if (_instances == 0)
                 {
-                    if (GLFW.Init() == 0) throw CreateNativeError("GLFW initialization failed");
+                    if (Glfw.Init() == 0) throw CreateNativeError("GLFW initialization failed");
                     _ownerThread = Environment.CurrentManagedThreadId;
                 }
 
@@ -38,7 +38,16 @@ namespace MBG.Platform.Windowing.GLFWBackend
         {
             EnsureAvailable();
 
-            var window = GLFWWindow.Create(this, info, _configureNativeWindow);
+            var window = GLFWWindow.Create(this, info, null, _configureNativeWindow);
+            _windows.Add(window);
+            return window;
+        }
+
+        public IOpenGLWindow CreateOpenGLWindow(WindowCreateInfo info, OpenGLContextOptions options)
+        {
+            EnsureAvailable();
+            ArgumentNullException.ThrowIfNull(options);
+            var window = GLFWWindow.Create(this, info, options, _configureNativeWindow);
             _windows.Add(window);
             return window;
         }
@@ -46,13 +55,13 @@ namespace MBG.Platform.Windowing.GLFWBackend
         public void ProcessEvents()
         {
             EnsureAvailable();
-            GLFW.PollEvents();
+            Glfw.PollEvents();
         }
 
         public void WaitEvents()
         {
             EnsureAvailable();
-            GLFW.WaitEvents();
+            Glfw.WaitEvents();
         }
 
         public void Dispose()
@@ -73,7 +82,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
             {
                 if (--_instances == 0)
                 {
-                    try { GLFW.Terminate(); }
+                    try { Glfw.Terminate(); }
                     catch (Exception error) { errors.Add(error); }
                 }
             }
@@ -86,7 +95,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
         internal static unsafe InvalidOperationException CreateNativeError(string operation)
         {
             byte* description = null;
-            int code = GLFW.GetError(&description);
+            int code = Glfw.GetError(&description);
             return new($"{operation}: GLFW 0x{code:X}: {System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)description) ?? "No error description"}");
         }
 

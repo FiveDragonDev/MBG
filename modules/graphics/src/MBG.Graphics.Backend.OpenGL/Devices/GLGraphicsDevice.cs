@@ -1,5 +1,4 @@
-﻿using Hexa.NET.GLFW;
-using MBG.Graphics.Backend.OpenGL.Resources;
+﻿using MBG.Graphics.Backend.OpenGL.Resources;
 using MBG.Graphics.Commands;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
@@ -9,7 +8,6 @@ using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Textures;
 using MBG.Graphics.Resources.Vertices;
 using MBG.Platform.Windowing;
-using MBG.Platform.Windowing.GLFWBackend;
 using OpenTK;
 using OpenTK.Graphics.OpenGL4;
 using System.Text;
@@ -20,7 +18,11 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
     {
         private sealed class Bindings : IBindingsContext
         {
-            public unsafe nint GetProcAddress(string procName) => (nint)GLFW.GetProcAddress(procName);
+            private readonly IOpenGLWindow _window;
+
+            public Bindings(IOpenGLWindow window) => _window = window;
+
+            public nint GetProcAddress(string procName) => _window.GetProcAddress(procName);
         }
 
         private sealed class Pipeline(GraphicsPipelineDescription description, GLShaderProgramBackend shader, GLBindingLayout bindings) : IGraphicsPipelineBackend
@@ -60,12 +62,12 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         internal int MaxTextureSlots => _maxTextureSlots;
         internal int MaxTextureSize { get; }
 
-        private readonly GLFWWindow _window;
+        private readonly IOpenGLWindow _window;
         private readonly int _vertexArray;
         private readonly int _maxAttributes;
         private readonly int _maxTextureSlots;
 
-        private static readonly HashSet<GLFWWindow> _ownedWindows = [];
+        private static readonly HashSet<IOpenGLWindow> _ownedWindows = [];
         private readonly HashSet<int> _enabledAttributes = [];
         private readonly Dictionary<int, int> _textures = [];
         private readonly Dictionary<int, int> _samplers = [];
@@ -84,15 +86,15 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         private bool _surfaceCreated;
         private DebugProc? _debugCallback;
 
-        private GLGraphicsDevice(GLFWWindow window, OpenGLOptions options)
+        private GLGraphicsDevice(IOpenGLWindow window, OpenGLOptions options)
         {
             _window = window;
-            if (GLFW.GetWindowAttrib(window.Handle, GLFW.GLFW_CLIENT_API) != GLFW.GLFW_OPENGL_API)
-                throw new ArgumentException("The window has no desktop OpenGL context. Create it using OpenGLBackend.CreateWindowSystem().", nameof(window));
+            if (!window.HasOpenGLContext)
+                throw new ArgumentException("The window has no desktop OpenGL context. Create it through an IOpenGLWindowSystem.", nameof(window));
 
             MakeCurrent();
 
-            GL.LoadBindings(new Bindings());
+            GL.LoadBindings(new Bindings(window));
 
             _maxAttributes = GL.GetInteger(GetPName.MaxVertexAttribs);
             _maxTextureSlots = GL.GetInteger(GetPName.MaxCombinedTextureImageUnits);
@@ -172,24 +174,21 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         internal static GraphicsDevice CreateGLDevice(IWindow window, OpenGLOptions options)
         {
             ArgumentNullException.ThrowIfNull(window);
-            if (window is not GLFWWindow glfwWindow)
-                throw new NotSupportedException("This OpenGL adapter requires a GLFW window.");
+            if (window is not IOpenGLWindow glWindow)
+                throw new NotSupportedException("This OpenGL adapter requires a window with OpenGL context support.");
 
-            _ = glfwWindow.Handle;
-            if (!_ownedWindows.Add(glfwWindow))
+            if (!_ownedWindows.Add(glWindow))
                 throw new InvalidOperationException("The window's OpenGL context already has a device.");
 
-            var previous = GLFW.GetCurrentContext();
             try
             {
-                GLGraphicsDevice backend = new(glfwWindow, options);
+                GLGraphicsDevice backend = new(glWindow, options);
                 try { return new(backend); }
                 catch { ((IDisposable)backend).Dispose(); throw; }
             }
             catch
             {
-                _ownedWindows.Remove(glfwWindow);
-                GLFW.MakeContextCurrent(previous);
+                _ownedWindows.Remove(glWindow);
                 throw;
             }
         }
@@ -458,8 +457,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         internal void MakeCurrent()
         {
             ValidateAccess();
-            GLFW.MakeContextCurrent(_window.Handle);
-            CheckWindowError("context activation");
+            _window.MakeContextCurrent();
         }
 
         void IGraphicsDeviceBackend.ValidateAccess() => ValidateAccess();
@@ -467,7 +465,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
         private void ValidateAccess()
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            _ = _window.Handle; // Managed thread/lifetime checks only.
+            _ = _window.IsOpen; // Managed thread/lifetime checks only.
         }
 
         internal static void ValidateConfiguration(OpenGLOptions request, OpenGLDeviceInformation actual)
@@ -489,14 +487,6 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             throw new InvalidOperationException($"OpenGL {operation} failed: {string.Join(", ", errors)}.");
         }
 
-        private static unsafe void CheckWindowError(string operation)
-        {
-            byte* description = null;
-            int code = GLFW.GetError(&description);
-            if (code != 0)
-                throw new InvalidOperationException($"GLFW {operation} failed (0x{code:X}): {System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)description)}");
-        }
-
         private void Present(PresentMode mode)
         {
             MakeCurrent();
@@ -504,13 +494,11 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
             if (_swapInterval != interval)
             {
-                GLFW.SwapInterval(interval);
-                CheckWindowError("setting swap interval");
+                _window.SetSwapInterval(interval);
                 _swapInterval = interval;
             }
 
-            GLFW.SwapBuffers(_window.Handle);
-            CheckWindowError("presentation");
+            _window.SwapBuffers();
         }
 
         private void EndPass()

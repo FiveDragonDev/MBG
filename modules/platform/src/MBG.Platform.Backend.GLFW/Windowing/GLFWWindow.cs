@@ -1,9 +1,10 @@
 ﻿using Hexa.NET.GLFW;
+using MBG.Platform.Windowing;
 using System.Runtime.InteropServices;
 
-namespace MBG.Platform.Windowing.GLFWBackend
+namespace MBG.Platform.Backend.GLFW.Windowing
 {
-    public sealed class GLFWWindow : IWindow
+    public sealed class GLFWWindow : IOpenGLWindow
     {
         /// <summary>Borrowed GLFW handle. Valid only until window disposal, on the owning thread.</summary>
         public GLFWwindowPtr Handle
@@ -19,8 +20,8 @@ namespace MBG.Platform.Windowing.GLFWBackend
 
         public string Title
         {
-            get => GLFW.GetWindowTitleS(Handle);
-            set => GLFW.SetWindowTitle(Handle, value);
+            get => Glfw.GetWindowTitleS(Handle);
+            set => Glfw.SetWindowTitle(Handle, value);
         }
 
         public int Width
@@ -28,7 +29,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
             get
             {
                 int width = 0, height = 0;
-                GLFW.GetWindowSize(Handle, ref width, ref height);
+                Glfw.GetWindowSize(Handle, ref width, ref height);
                 return width;
             }
         }
@@ -38,7 +39,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
             get
             {
                 int width = 0, height = 0;
-                GLFW.GetWindowSize(Handle, ref width, ref height);
+                Glfw.GetWindowSize(Handle, ref width, ref height);
                 return height;
             }
         }
@@ -48,21 +49,21 @@ namespace MBG.Platform.Windowing.GLFWBackend
             get
             {
                 int width = 0, height = 0;
-                GLFW.GetFramebufferSize(Handle, ref width, ref height);
+                Glfw.GetFramebufferSize(Handle, ref width, ref height);
                 return (width, height);
             }
         }
 
-        public bool IsFocused => GetAttribute(GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
-        public bool IsVisible => GetAttribute(GLFW.GLFW_VISIBLE) == GLFW.GLFW_TRUE;
-        public bool IsOpen => GLFW.WindowShouldClose(Handle) == GLFW.GLFW_FALSE;
+        public bool IsFocused => GetAttribute(Glfw.GLFW_FOCUSED) == Glfw.GLFW_TRUE;
+        public bool IsVisible => GetAttribute(Glfw.GLFW_VISIBLE) == Glfw.GLFW_TRUE;
+        public bool IsOpen => Glfw.WindowShouldClose(Handle) == Glfw.GLFW_FALSE;
 
         public WindowState State
         {
             get
             {
-                if (GetAttribute(GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) return WindowState.Minimized;
-                if (GetAttribute(GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE) return WindowState.Maximized;
+                if (GetAttribute(Glfw.GLFW_ICONIFIED) == Glfw.GLFW_TRUE) return WindowState.Minimized;
+                if (GetAttribute(Glfw.GLFW_MAXIMIZED) == Glfw.GLFW_TRUE) return WindowState.Maximized;
                 return WindowState.Normal;
             }
             set
@@ -70,12 +71,12 @@ namespace MBG.Platform.Windowing.GLFWBackend
                 switch (value)
                 {
                     case WindowState.Normal:
-                        if (GetAttribute(GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) GLFW.RestoreWindow(Handle);
-                        if (GetAttribute(GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE) GLFW.RestoreWindow(Handle);
+                        if (GetAttribute(Glfw.GLFW_ICONIFIED) == Glfw.GLFW_TRUE) Glfw.RestoreWindow(Handle);
+                        if (GetAttribute(Glfw.GLFW_MAXIMIZED) == Glfw.GLFW_TRUE) Glfw.RestoreWindow(Handle);
                         break;
 
-                    case WindowState.Minimized: GLFW.IconifyWindow(Handle); break;
-                    case WindowState.Maximized: GLFW.MaximizeWindow(Handle); break;
+                    case WindowState.Minimized: Glfw.IconifyWindow(Handle); break;
+                    case WindowState.Maximized: Glfw.MaximizeWindow(Handle); break;
 
                     default: throw new ArgumentOutOfRangeException(nameof(value));
                 }
@@ -83,6 +84,12 @@ namespace MBG.Platform.Windowing.GLFWBackend
         }
 
         public long FramebufferGeneration { get; private set; }
+
+        public bool HasOpenGLContext => Glfw.GetWindowAttrib(Handle, Glfw.GLFW_CLIENT_API) == Glfw.GLFW_OPENGL_API;
+        public unsafe nint GetProcAddress(string name) => (nint)Glfw.GetProcAddress(name);
+        public void MakeContextCurrent() => Glfw.MakeContextCurrent(Handle);
+        public void SetSwapInterval(int interval) => Glfw.SwapInterval(interval);
+        public void SwapBuffers() => Glfw.SwapBuffers(Handle);
 
         private readonly GLFWwindowPtr _nativeHandle;
         private readonly GLFWWindowSystem _system;
@@ -113,17 +120,17 @@ namespace MBG.Platform.Windowing.GLFWBackend
                     Enqueue(WindowEvent.FramebufferResized(width, height));
                 };
                 _onClosed = _ => Enqueue(WindowEvent.Closed());
-                _onFocusChanged = (_, focused) => Enqueue(focused == GLFW.GLFW_TRUE ? WindowEvent.Focused() : WindowEvent.Unfocused());
+                _onFocusChanged = (_, focused) => Enqueue(focused == Glfw.GLFW_TRUE ? WindowEvent.Focused() : WindowEvent.Unfocused());
 
-                GLFW.SetWindowPosCallback(handle, _onPositionChanged);
-                GLFW.SetWindowSizeCallback(handle, _onSizeChanged);
-                GLFW.SetFramebufferSizeCallback(handle, _onFramebufferSizeChanged);
-                GLFW.SetWindowCloseCallback(handle, _onClosed);
-                GLFW.SetWindowFocusCallback(handle, _onFocusChanged);
+                Glfw.SetWindowPosCallback(handle, _onPositionChanged);
+                Glfw.SetWindowSizeCallback(handle, _onSizeChanged);
+                Glfw.SetFramebufferSizeCallback(handle, _onFramebufferSizeChanged);
+                Glfw.SetWindowCloseCallback(handle, _onClosed);
+                Glfw.SetWindowFocusCallback(handle, _onFocusChanged);
             }
         }
 
-        internal static GLFWWindow Create(GLFWWindowSystem system, WindowCreateInfo info, Action? configureNativeWindow)
+        internal static GLFWWindow Create(GLFWWindowSystem system, WindowCreateInfo info, OpenGLContextOptions? context, Action? configureNativeWindow)
         {
             ArgumentNullException.ThrowIfNull(info);
             ArgumentNullException.ThrowIfNull(info.Title);
@@ -133,39 +140,53 @@ namespace MBG.Platform.Windowing.GLFWBackend
             if (!Enum.IsDefined(info.Mode) || !Enum.IsDefined(info.State))
                 throw new ArgumentException("Unknown window mode or state.", nameof(info));
 
-            GLFW.DefaultWindowHints();
+            Glfw.DefaultWindowHints();
             try
             {
-                GLFW.WindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_NO_API);
+                if (context is null) Glfw.WindowHint(Glfw.GLFW_CLIENT_API, Glfw.GLFW_NO_API);
+                else
+                {
+                    Glfw.WindowHint(Glfw.GLFW_CLIENT_API, Glfw.GLFW_OPENGL_API);
+                    Glfw.WindowHint(Glfw.GLFW_CONTEXT_VERSION_MAJOR, context.RequestedVersion.Major);
+                    Glfw.WindowHint(Glfw.GLFW_CONTEXT_VERSION_MINOR, context.RequestedVersion.Minor);
+                    Glfw.WindowHint(Glfw.GLFW_OPENGL_PROFILE, context.Profile == OpenGLContextProfile.Core ?
+                        Glfw.GLFW_OPENGL_CORE_PROFILE : Glfw.GLFW_OPENGL_COMPAT_PROFILE);
+                    Glfw.WindowHint(Glfw.GLFW_OPENGL_DEBUG_CONTEXT, context.DebugContext ? 1 : 0);
+                    Glfw.WindowHint(Glfw.GLFW_OPENGL_FORWARD_COMPAT, context.ForwardCompatible ? 1 : 0);
+                    Glfw.WindowHint(Glfw.GLFW_DEPTH_BITS, context.DepthBits);
+                    Glfw.WindowHint(Glfw.GLFW_STENCIL_BITS, context.StencilBits);
+                    Glfw.WindowHint(Glfw.GLFW_SRGB_CAPABLE, context.SrgbCapable ? 1 : 0);
+                    Glfw.WindowHint(Glfw.GLFW_SAMPLES, context.Samples);
+                }
                 configureNativeWindow?.Invoke();
 
-                GLFW.WindowHint(GLFW.GLFW_RESIZABLE, info.Resizable ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
-                GLFW.WindowHint(GLFW.GLFW_VISIBLE, info.Visible ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
-                GLFW.WindowHint(GLFW.GLFW_DECORATED, info.Mode == WindowMode.Borderless ? GLFW.GLFW_FALSE : GLFW.GLFW_TRUE);
+                Glfw.WindowHint(Glfw.GLFW_RESIZABLE, info.Resizable ? Glfw.GLFW_TRUE : Glfw.GLFW_FALSE);
+                Glfw.WindowHint(Glfw.GLFW_VISIBLE, info.Visible ? Glfw.GLFW_TRUE : Glfw.GLFW_FALSE);
+                Glfw.WindowHint(Glfw.GLFW_DECORATED, info.Mode == WindowMode.Borderless ? Glfw.GLFW_FALSE : Glfw.GLFW_TRUE);
 
                 GLFWmonitorPtr monitor = GLFWmonitorPtr.Null;
                 int width = info.Width, height = info.Height;
 
                 if (info.Mode == WindowMode.Fullscreen)
                 {
-                    monitor = GLFW.GetPrimaryMonitor();
+                    monitor = Glfw.GetPrimaryMonitor();
                     if (monitor.IsNull) throw new InvalidOperationException("No primary monitor is available.");
 
-                    var mode = GLFW.GetVideoMode(monitor);
+                    var mode = Glfw.GetVideoMode(monitor);
                     width = mode.Width;
                     height = mode.Height;
                 }
                 else if (info.Mode == WindowMode.Borderless)
                 {
-                    var primaryMonitor = GLFW.GetPrimaryMonitor();
+                    var primaryMonitor = Glfw.GetPrimaryMonitor();
                     if (!primaryMonitor.IsNull)
                     {
                         int x = 0, y = 0;
-                        GLFW.GetMonitorWorkarea(primaryMonitor, ref x, ref y, ref width, ref height);
+                        Glfw.GetMonitorWorkarea(primaryMonitor, ref x, ref y, ref width, ref height);
                     }
                 }
 
-                var handle = GLFW.CreateWindow(width, height, info.Title, monitor, GLFWwindowPtr.Null);
+                var handle = Glfw.CreateWindow(width, height, info.Title, monitor, GLFWwindowPtr.Null);
                 if (handle.IsNull) throw GLFWWindowSystem.CreateNativeError("GLFW window/context creation failed");
 
                 try
@@ -174,24 +195,24 @@ namespace MBG.Platform.Windowing.GLFWBackend
 
                     switch (info.State)
                     {
-                        case WindowState.Maximized: GLFW.MaximizeWindow(handle); break;
-                        case WindowState.Minimized: GLFW.IconifyWindow(handle); break;
+                        case WindowState.Maximized: Glfw.MaximizeWindow(handle); break;
+                        case WindowState.Minimized: Glfw.IconifyWindow(handle); break;
                     }
 
                     return window;
                 }
                 catch
                 {
-                    GLFW.DestroyWindow(handle);
+                    Glfw.DestroyWindow(handle);
                     throw;
                 }
             }
-            finally { GLFW.DefaultWindowHints(); }
+            finally { Glfw.DefaultWindowHints(); }
         }
 
-        public void Close() => GLFW.SetWindowShouldClose(Handle, GLFW.GLFW_TRUE);
-        public void Show() => GLFW.ShowWindow(Handle);
-        public void Hide() => GLFW.HideWindow(Handle);
+        public void Close() => Glfw.SetWindowShouldClose(Handle, Glfw.GLFW_TRUE);
+        public void Show() => Glfw.ShowWindow(Handle);
+        public void Hide() => Glfw.HideWindow(Handle);
 
         public ReadOnlySpan<WindowEvent> PollEvents()
         {
@@ -208,7 +229,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
 
             // DestroyWindow removes callbacks too. Keep their delegates rooted through native teardown.
             // Detach the managed owner even if the native binding reports a cleanup failure.
-            try { GLFW.DestroyWindow(_nativeHandle); }
+            try { Glfw.DestroyWindow(_nativeHandle); }
             finally
             {
                 _isDisposed = true;
@@ -220,7 +241,7 @@ namespace MBG.Platform.Windowing.GLFWBackend
         }
 
         private void Enqueue(WindowEvent evt) => _pendingEvents.Add(evt);
-        private int GetAttribute(int attribute) => GLFW.GetWindowAttrib(Handle, attribute);
+        private int GetAttribute(int attribute) => Glfw.GetWindowAttrib(Handle, attribute);
 
         private void EnsureThread()
         {
