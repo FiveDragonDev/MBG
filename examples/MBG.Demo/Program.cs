@@ -1,7 +1,12 @@
-﻿using MBG.Engine.Ecs.Queries;
+﻿using MBG.Core.Geometry;
+using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Queries;
+using MBG.Engine.Runtime;
 using MBG.Engine.Scheduling.Systems;
 using MBG.Game.Base.Components;
+using MBG.Game.Physics;
 using MBG.Game.Physics.Components;
+using MBG.Game.Physics.Components.Colliders;
 using MBG.Graphics.Backend.OpenGL;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
@@ -11,6 +16,7 @@ using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Textures;
 using MBG.Graphics.Resources.Vertices;
 using MBG.Platform.Backend.GLFW.Windowing;
+using MBG.Platform.Windowing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -23,36 +29,31 @@ namespace MBG.Demo
             .WithAll<Velocity>()
             .Build();
 
-        public void Frame(in FrameSystemContext ctx)
-        {
-            var elapsed = ctx.Time.SimulationTime.Elapsed;
+        public bool IsOpen => _window is null || _window.IsOpen;
 
-            foreach (var chunk in ctx.World.Query(_moving))
-            {
-                var entities = chunk.Entities;
-                var positions = chunk.Read<Position>();
-                var velocities = chunk.Read<Velocity>();
+        private IWindowSystem _windowSystem = null!;
+        private IWindow _window = null!;
 
-                for (int i = 0; i < chunk.Count; i++)
-                    Console.WriteLine($"{entities[i]} | {positions[i].Value.ToString("F3")} m | {velocities[i].Value.ToString("F3")} m/s | {elapsed:F2} s ({ctx.Time.SimulationTime.Tick} tick)");
-            }
-        }
-    }
+        private GraphicsDevice _device = null!;
+        private PresentationSurface _surface = null!;
 
-    [StructLayout(LayoutKind.Sequential)]
-    internal readonly struct Vertex(Vector2 pos, Vector2 uv)
-    {
-        public static readonly VertexLayout Layout = VertexLayout.For<Vertex>(0,
-            new(0, (int)Marshal.OffsetOf<Vertex>(nameof(Position)), VertexFormat.F32x2),
-            new(1, (int)Marshal.OffsetOf<Vertex>(nameof(UV)), VertexFormat.F32x2));
+        private readonly Vertex[] _vertices = [
+            new(new(-0.5f, -0.5f), new(0, 0)),
+            new(new(0.5f, -0.5f), new(1, 0)),
+            new(new(0.5f, 0.5f), new(1, 1)),
+            new(new(-0.5f, 0.5f), new(0, 1)),
+        ];
+        private readonly uint[] _indices = [0, 1, 2, 0, 2, 3];
 
-        public readonly Vector2 Position = pos;
-        public readonly Vector2 UV = uv;
-    }
+        private Buffer<Vertex> _vbo = null!;
+        private Buffer<uint> _ebo = null!;
 
-    internal static class Program
-    {
-        private static int Main(string[] args)
+        private Sampler _sampler = null!;
+        private Texture2D _texture = null!;
+
+        private GraphicsPipeline _pipeline = null!;
+
+        public void Initialize(in SystemInitializationContext ctx)
         {
             OpenGLBackend graphics = new(new()
             {
@@ -60,33 +61,28 @@ namespace MBG.Demo
                 Profile = OpenGLProfile.Core,
             });
 
-            using var windowSystem = new GLFWWindowSystem();
-            using var window = graphics.CreateWindow(windowSystem, new()
+            _windowSystem = new GLFWWindowSystem();
+            var glSystem = (IOpenGLWindowSystem)_windowSystem;
+
+            _window = graphics.CreateWindow(glSystem, new()
             {
                 Title = "MBG.Demo",
                 Width = 800,
                 Height = 600,
                 Visible = true,
             });
+            var glWindow = (IOpenGLWindow)_window;
 
-            using GraphicsDevice device = graphics.CreateDevice(window);
-            using var surface = graphics.CreateSurface(device, window);
+            _device = graphics.CreateDevice(glWindow);
+            _surface = graphics.CreateSurface(_device, glWindow);
 
-            Vertex[] vertices = [
-                new(new(-0.5f, -0.5f), new(0, 0)),
-                new(new(0.5f, -0.5f), new(1, 0)),
-                new(new(0.5f, 0.5f), new(1, 1)),
-                new(new(-0.5f, 0.5f), new(0, 1)),
-            ];
+            _vbo = _device.CreateBuffer<Vertex>(BufferUsage.Vertex, _vertices.Length, BufferUpdateHint.Streaming);
+            _vbo.Update(_vertices);
 
-            uint[] indices = [0, 1, 2, 0, 2, 3];
+            _ebo = _device.CreateBuffer(BufferUsage.Index, _indices, BufferUpdateHint.Static);
 
-            using var vbo = device.CreateBuffer<Vertex>(BufferUsage.Vertex, vertices.Length, BufferUpdateHint.Streaming);
-            vbo.Update(vertices); // Immediate initialization outside recording.
-            using var ebo = device.CreateBuffer(BufferUsage.Index, indices, BufferUpdateHint.Static);
-
-            using var sampler = device.CreateSampler(new() { Filter = TextureFilter.Nearest });
-            using var texture = device.CreateTexture2D(new(2, 2, TextureFormat.RGB8), [
+            _sampler = _device.CreateSampler(new() { Filter = TextureFilter.Nearest });
+            _texture = _device.CreateTexture2D(new(2, 2, TextureFormat.RGB8), [
                 11, 11, 11,
                 196, 4, 2,
                 16, 196, 32,
@@ -96,21 +92,23 @@ namespace MBG.Demo
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
                 #version 330 core
-
+                
                 layout(location = 0) in vec2 aPos;
                 layout(location = 1) in vec2 aUv;
-
+                
                 out vec2 vUv;
-
+                
                 void main() {
-                    gl_Position = vec4(mat2(1, 0, 0.5, 1) * aPos, 0, 1);
+                    mat2 transform = mat2(0.2, 0, 0, 0.2);
+
+                    gl_Position = vec4(transform * aPos, 0, 1);
                     vUv = aUv;
                 }
                 """);
             var fragmentShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
                 #version 330 core
-
+                
                 in vec2 vUv;
 
                 uniform sampler2D uTexture;
@@ -122,59 +120,149 @@ namespace MBG.Demo
                 }
                 """);
 
-            using var pipeline = device.CreateGraphicsPipeline()
+            _pipeline = _device.CreateGraphicsPipeline()
                 .WithShaders(vertexShader, fragmentShader)
                 .WithLayout(Vertex.Layout)
                 .WithBindingLayout(new(new TextureBinding("uTexture", 0)))
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
+        }
 
-            while (true)
+        public void Frame(in FrameSystemContext ctx)
+        {
+            _windowSystem.ProcessEvents();
+
+            _ = _window.PollEvents();
+
+            if (!_window.IsOpen) return;
+
+            if (!_surface.TryAcquireFrame(out var acquired))
             {
-                windowSystem.ProcessEvents();
+                _windowSystem.WaitEvents();
+                return;
+            }
 
-                _ = window.PollEvents();
-                if (!window.IsOpen) break;
+            using var frame = acquired;
 
-                if (!surface.TryAcquireFrame(out var acquired))
+            using var encoder = _device.CreateCommandEncoder();
+
+            encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
+            {
+                ColorLoad = AttachmentLoadOperation.Clear,
+                ClearColor = new(0, 0, 0, 1)
+            });
+            encoder.SetPipeline(_pipeline);
+
+            encoder.SetTexture(0, _texture);
+            encoder.SetSampler(0, _sampler);
+
+            Position? pos = null;
+            foreach (var chunk in ctx.World.Query(_moving))
+            {
+                if (chunk.Count == 0) continue;
+
+                pos = chunk.Read<Position>()[0];
+                break;
+            }
+
+            if (pos.HasValue)
+            {
+                var vec = pos.Value.Value.ToSystemVector2();
+                
+                _vertices[0].Position = vec + new Vector2(-0.5f, -0.5f);
+                _vertices[1].Position = vec + new Vector2(0.5f, -0.5f);
+                _vertices[2].Position = vec + new Vector2(0.5f, 0.5f);
+                _vertices[3].Position = vec + new Vector2(-0.5f, 0.5f);
+
+                encoder.UpdateBuffer(_vbo, _vertices);
+            }
+
+            encoder.SetVertexBuffer(0, _vbo);
+            encoder.SetIndexBuffer(_ebo);
+
+            encoder.DrawIndexed(_indices.Length);
+
+            encoder.EndRenderPass();
+
+            using (var commands = encoder.Finish())
+                _device.Submit(commands);
+
+            frame.Present(PresentMode.VSync);
+        }
+
+        public void Dispose()
+        {
+            _ebo.Dispose();
+            _vbo.Dispose();
+
+            _texture.Dispose();
+            _sampler.Dispose();
+
+            _pipeline.Dispose();
+
+            _surface.Dispose();
+            _device.Dispose();
+
+            _window.Dispose();
+            _windowSystem.Dispose();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Vertex(Vector2 pos, Vector2 uv)
+    {
+        public static readonly VertexLayout Layout = VertexLayout.For<Vertex>(0,
+            new(0, (int)Marshal.OffsetOf<Vertex>(nameof(Position)), VertexFormat.F32x2),
+            new(1, (int)Marshal.OffsetOf<Vertex>(nameof(UV)), VertexFormat.F32x2));
+
+        public Vector2 Position = pos;
+        public Vector2 UV = uv;
+    }
+
+    internal static class Program
+    {
+        private static int Main(string[] args)
+        {
+            const int TickRate = 20;
+
+            World world = new();
+            var view = new DemoViewSystem();
+            var hostBuilder = SimulationHost.CreateBuilder()
+                .WithWorld(world)
+                .WithTickRate(TickRate)
+                .AddPhysics(new(0, -10))
+                .AddSystem(view);
+
+            var e = world.Create(new Position(), new Velocity(), new RigidbodyTag());
+            world.Add(e, new CircleCollider(Circle.Unit));
+
+            using var host = hostBuilder.Build();
+            host.Initialize();
+
+            using ManualResetEventSlim stop = new(false);
+            Console.CancelKeyPress += OnCancel;
+
+            try
+            {
+                while (!stop.IsSet && view.IsOpen)
                 {
-                    windowSystem.WaitEvents();
-                    continue;
+                    host.Update();
+                    stop.Wait(1);
                 }
-
-                using var frame = acquired;
-
-                using var encoder = device.CreateCommandEncoder();
-
-                encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
-                {
-                    ColorLoad = AttachmentLoadOperation.Clear,
-                    ClearColor = new(0, 0, 0, 1)
-                });
-                encoder.SetPipeline(pipeline);
-
-                encoder.SetTexture(0, texture);
-                encoder.SetSampler(0, sampler);
-
-                float shift = 0.1f * MathF.Sin((float)Environment.TickCount64 / 1000);
-                vertices[0] = new(new(-0.5f + shift, -0.5f), new(0, 0));
-                encoder.UpdateBuffer(vbo, vertices);
-
-                encoder.SetVertexBuffer(0, vbo);
-                encoder.SetIndexBuffer(ebo);
-
-                encoder.DrawIndexed(indices.Length);
-
-                encoder.EndRenderPass();
-
-                using (var commands = encoder.Finish())
-                    device.Submit(commands);
-
-                frame.Present(PresentMode.VSync);
+            }
+            finally
+            {
+                Console.CancelKeyPress -= OnCancel;
             }
 
             return 0;
+
+            void OnCancel(object? _, ConsoleCancelEventArgs e)
+            {
+                e.Cancel = true;
+                stop.Set();
+            }
         }
     }
 }
