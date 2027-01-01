@@ -7,6 +7,7 @@ using MBG.Game.Base.Components;
 using MBG.Game.Physics;
 using MBG.Game.Physics.Components;
 using MBG.Game.Physics.Components.Colliders;
+using MBG.Graphics;
 using MBG.Graphics.Backend.OpenGL;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
@@ -14,11 +15,11 @@ using MBG.Graphics.Rendering;
 using MBG.Graphics.Resources.Buffers;
 using MBG.Graphics.Resources.Shaders;
 using MBG.Graphics.Resources.Textures;
-using MBG.Graphics.Resources.Vertices;
 using MBG.Platform.Backend.GLFW.Windowing;
 using MBG.Platform.Windowing;
+using MBG.Rendering;
+using MBG.Rendering.Drawables;
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace MBG.Demo
 {
@@ -37,21 +38,18 @@ namespace MBG.Demo
         private GraphicsDevice _device = null!;
         private PresentationSurface _surface = null!;
 
-        private readonly Vertex[] _vertices = [
-            new(new(-0.5f, -0.5f), new(0, 0)),
-            new(new(0.5f, -0.5f), new(1, 0)),
-            new(new(0.5f, 0.5f), new(1, 1)),
-            new(new(-0.5f, 0.5f), new(0, 1)),
-        ];
-        private readonly uint[] _indices = [0, 1, 2, 0, 2, 3];
+        private readonly Vertex2D[] _vertices = new Vertex2D[4];
+        private readonly uint[] _indices = new uint[6];
 
-        private Buffer<Vertex> _vbo = null!;
+        private Buffer<Vertex2D> _vbo = null!;
         private Buffer<uint> _ebo = null!;
 
         private Sampler _sampler = null!;
         private Texture2D _texture = null!;
 
         private GraphicsPipeline _pipeline = null!;
+
+        private Rectangle _rectangle;
 
         public void Initialize(in SystemInitializationContext ctx)
         {
@@ -76,10 +74,8 @@ namespace MBG.Demo
             _device = graphics.CreateDevice(glWindow);
             _surface = graphics.CreateSurface(_device, glWindow);
 
-            _vbo = _device.CreateBuffer<Vertex>(BufferUsage.Vertex, _vertices.Length, BufferUpdateHint.Streaming);
-            _vbo.Update(_vertices);
-
-            _ebo = _device.CreateBuffer(BufferUsage.Index, _indices, BufferUpdateHint.Static);
+            _vbo = _device.CreateBuffer<Vertex2D>(BufferUsage.Vertex, _vertices.Length, BufferUpdateHint.Streaming);
+            _ebo = _device.CreateBuffer<uint>(BufferUsage.Index, _indices.Length, BufferUpdateHint.Streaming);
 
             _sampler = _device.CreateSampler(new() { Filter = TextureFilter.Nearest });
             _texture = _device.CreateTexture2D(new(2, 2, TextureFormat.RGB8), [
@@ -88,6 +84,8 @@ namespace MBG.Demo
                 16, 196, 32,
                 16, 80, 255,
             ]);
+
+            _rectangle = new(Vector2.Zero, Vector2.One);
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
@@ -122,7 +120,7 @@ namespace MBG.Demo
 
             _pipeline = _device.CreateGraphicsPipeline()
                 .WithShaders(vertexShader, fragmentShader)
-                .WithLayout(Vertex.Layout)
+                .WithLayout(Vertex2D.Layout)
                 .WithBindingLayout(new(new TextureBinding("uTexture", 0)))
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
@@ -157,6 +155,8 @@ namespace MBG.Demo
             encoder.SetTexture(0, _texture);
             encoder.SetSampler(0, _sampler);
 
+            GeometryWriter<Vertex2D> writer = new(_vertices, _indices);
+
             Position? pos = null;
             foreach (var chunk in ctx.World.Query(_moving))
             {
@@ -168,20 +168,20 @@ namespace MBG.Demo
 
             if (pos.HasValue)
             {
-                var vec = pos.Value.Value.ToSystemVector2();
-                
-                _vertices[0].Position = vec + new Vector2(-0.5f, -0.5f);
-                _vertices[1].Position = vec + new Vector2(0.5f, -0.5f);
-                _vertices[2].Position = vec + new Vector2(0.5f, 0.5f);
-                _vertices[3].Position = vec + new Vector2(-0.5f, 0.5f);
-
-                encoder.UpdateBuffer(_vbo, _vertices);
+                _rectangle.Position = pos.Value.Value.ToSystemVector2();
+                _rectangle.Write(ref writer);
             }
 
-            encoder.SetVertexBuffer(0, _vbo);
-            encoder.SetIndexBuffer(_ebo);
+            if (writer.IndexCount > 0)
+            {
+                encoder.UpdateBuffer(_vbo, _vertices.AsSpan(0, writer.VertexCount));
+                encoder.UpdateBuffer(_ebo, _indices.AsSpan(0, writer.IndexCount));
 
-            encoder.DrawIndexed(_indices.Length);
+                encoder.SetVertexBuffer(0, _vbo);
+                encoder.SetIndexBuffer(_ebo);
+
+                encoder.DrawIndexed(writer.IndexCount);
+            }
 
             encoder.EndRenderPass();
 
@@ -209,17 +209,6 @@ namespace MBG.Demo
         }
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct Vertex(Vector2 pos, Vector2 uv)
-    {
-        public static readonly VertexLayout Layout = VertexLayout.For<Vertex>(0,
-            new(0, (int)Marshal.OffsetOf<Vertex>(nameof(Position)), VertexFormat.F32x2),
-            new(1, (int)Marshal.OffsetOf<Vertex>(nameof(UV)), VertexFormat.F32x2));
-
-        public Vector2 Position = pos;
-        public Vector2 UV = uv;
-    }
-
     internal static class Program
     {
         private static int Main(string[] args)
@@ -236,6 +225,8 @@ namespace MBG.Demo
 
             var e = world.Create(new Position(), new Velocity(), new RigidbodyTag());
             world.Add(e, new CircleCollider(Circle.Unit));
+
+            world.Create(new Position(), new BoxCollider(AABB2.FromCorners(new(-10, -6), new(10, -5))));
 
             using var host = hostBuilder.Build();
             host.Initialize();

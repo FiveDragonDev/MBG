@@ -8,13 +8,14 @@
   <Project Path="modules/simulation/src/MBG.Engine/MBG.Engine.csproj" />
   <Project Path="modules/simulation/src/MBG.Game/MBG.Game.csproj" />
   <Project Path="modules/simulation/tests/MBG.Engine.Tests/MBG.Engine.Tests.csproj" />
-  <Project Path="modules/platform/src/MBG.Platform.Backend.GLFW/MBG.Platform.Backend.GLFW.csproj" Id="9148795a-3fbe-4df0-8747-b2903223859d" />
 
   <Project Path="modules/platform/src/MBG.Platform/MBG.Platform.csproj" />
+  <Project Path="modules/platform/src/MBG.Platform.Backend.GLFW/MBG.Platform.Backend.GLFW.csproj" />
 
   <Project Path="modules/graphics/src/MBG.Graphics/MBG.Graphics.csproj" />
   <Project Path="modules/graphics/src/MBG.Graphics.Backend.OpenGL/MBG.Graphics.Backend.OpenGL.csproj" />
   <Project Path="modules/graphics/tests/MBG.Graphics.Tests/MBG.Graphics.Tests.csproj" />
   <Project Path="modules/graphics/tests/MBG.Graphics.Backend.OpenGL.Tests/MBG.Graphics.Backend.OpenGL.Tests.csproj" />
 
+  <Project Path="modules/rendering/src/MBG.Rendering/MBG.Rendering.csproj" />
 </Solution>

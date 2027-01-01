@@ -1,1 +1,1 @@
-﻿global using Glfw = global::Hexa.NET.GLFW.GLFW;
+﻿global using Glfw = Hexa.NET.GLFW.GLFW;

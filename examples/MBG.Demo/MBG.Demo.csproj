@@ -10,6 +10,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\modules\foundation\src\MBG.Core\MBG.Core.csproj" />
 		<ProjectReference Include="..\..\modules\platform\src\MBG.Platform.Backend.GLFW\MBG.Platform.Backend.GLFW.csproj" />
+		<ProjectReference Include="..\..\modules\rendering\src\MBG.Rendering\MBG.Rendering.csproj" />
 		<ProjectReference Include="..\..\modules\simulation\src\MBG.Engine\MBG.Engine.csproj" />
 		<ProjectReference Include="..\..\modules\simulation\src\MBG.Game\MBG.Game.csproj" />
 		<ProjectReference Include="..\..\modules\graphics\src\MBG.Graphics.Backend.OpenGL\MBG.Graphics.Backend.OpenGL.csproj" />
