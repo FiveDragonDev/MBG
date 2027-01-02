@@ -1,4 +1,5 @@
 ﻿using MBG.Core.Geometry;
+using MBG.Core.Mathematics.Batch;
 using MBG.Core.Mathematics.FixedPoint;
 using MBG.Core.Mathematics.Vectors;
 using MBG.Engine.Ecs;
@@ -8,10 +9,10 @@ using MBG.Engine.Resources;
 using MBG.Engine.Runtime;
 using MBG.Engine.Scheduling.Systems;
 using MBG.Game.Base.Components;
+using MBG.Game.Base.Systems;
 using MBG.Game.Physics;
 using MBG.Game.Physics.Components;
 using MBG.Game.Physics.Components.Colliders;
-using MBG.Graphics;
 using MBG.Graphics.Backend.OpenGL;
 using MBG.Graphics.Devices;
 using MBG.Graphics.Pipelines;
@@ -26,10 +27,11 @@ using MBG.Rendering.Drawables;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace MBG.Demo
 {
-    internal sealed class DemoViewSystem : ITickSystem, IFrameSystem
+    internal sealed class DemoViewSystem : IFrameSystem
     {
         private struct UniformTransform
         {
@@ -60,8 +62,6 @@ namespace MBG.Demo
         private GraphicsPipeline _pipeline = null!;
 
         private Rectangle _rectangle;
-
-        private readonly Dictionary<EntityHandle, Vec2Fix32> _previousPositions = [];
 
         public void Initialize(in SystemInitializationContext ctx)
         {
@@ -94,7 +94,7 @@ namespace MBG.Demo
             var textureStream = ResourceLoader.Open(Assembly.GetExecutingAssembly(), "test.png");
             _texture = TextureLoader.FromStream(_device, textureStream);
 
-            _rectangle = new(Vector2.Zero, new(0.2f));
+            _rectangle = new(Vector2.Zero, Vector2.Zero);
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
@@ -134,19 +134,6 @@ namespace MBG.Demo
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
-        }
-
-        public void Tick(in TickSystemContext ctx)
-        {
-            _previousPositions.Clear();
-            foreach (var chunk in ctx.World.Query(_renderables))
-            {
-                var entities = chunk.Entities;
-                var positions = chunk.Read<Position>();
-
-                for (int i = 0; i < chunk.Count; i++)
-                    _previousPositions[entities[i]] = positions[i].Value;
-            }
         }
 
         public void Frame(in FrameSystemContext ctx)
@@ -199,14 +186,21 @@ namespace MBG.Demo
                 var positions = chunk.Read<Position>();
                 var colliders = chunk.Read<BoxCollider>();
 
+                Span<Vec2Fix32> interpolatedPositions = stackalloc Vec2Fix32[chunk.Count];
+
+                if (chunk.Has<PreviousPosition>())
+                {
+                    var previousPositions = chunk.Read<PreviousPosition>();
+                    Vec2Fix32Batch.Lerp(MemoryMarshal.Cast<PreviousPosition, Vec2Fix32>(previousPositions),
+                        MemoryMarshal.Cast<Position, Vec2Fix32>(positions), alpha, interpolatedPositions);
+                }
+                else MemoryMarshal.Cast<Position, Vec2Fix32>(positions).CopyTo(interpolatedPositions);
+
                 for (int i = 0; i < chunk.Count; i++)
                 {
-                    var current = positions[i].Value;
-                    var previous = _previousPositions.TryGetValue(entities[i], out var prev) ? prev : current;
-                    var interpolated = Vec2Fix32.Lerp(previous, current, alpha);
-
-                    _rectangle.Position = (colliders[i].Box.Center + interpolated).ToSystemVector2();
-                    _rectangle.Size = colliders[i].Box.Size.ToSystemVector2();
+                    var box = colliders[i].ToWorld(interpolatedPositions[i]);
+                    _rectangle.Position = box.Center.ToSystemVector2();
+                    _rectangle.Size = box.Size.ToSystemVector2();
 
                     _geometryBuffer.Reserve(4, 6);
                     var writer = _geometryBuffer.Writer;
@@ -261,17 +255,20 @@ namespace MBG.Demo
                 .WithWorld(world)
                 .WithTickRate(TickRate)
                 .AddSystem(view)
+                .AddSystem(new SnapshotPositionSystem())
                 .AddPhysics(new(0, -1));
 
             for (int i = 0; i < 3; i++)
             {
+                Vec2Fix32 entPos = new((Fixed32)(0.5f * (i - 1)), 0);
                 var e = world.Create(
-                    new Position(new((Fixed32)(0.5f * (i - 1)), 0)),
-                    new Velocity(new(0, (Fixed32)(i * 0.25f + 0.5f))),
-                    new RigidbodyTag());
+                    new Position(entPos),
+                    new PreviousPosition(entPos),
+                    new Velocity(new(0, (Fixed32)(i * 0.25f + 0.5f)))
+                    );
 
                 world.Add(e, new BoxCollider(AABB2.FromCenterSize(Vec2Fix32.Zero, new((Fixed32)0.2))));
-                    // Circle.FromCenterRadius(Vec2Fix32.Zero, (Fixed32)0.1)));
+                world.AddTag<RigidbodyTag>(e);
             }
 
             world.Create(new Position(new(0, (Fixed32)(-0.9))), new BoxCollider(AABB2.FromCenterSize(Vec2Fix32.Zero, new((Fixed32)1.5, (Fixed32)0.2))));
