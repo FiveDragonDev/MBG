@@ -3,28 +3,27 @@ using System.Runtime.InteropServices;
 
 namespace MBG.Graphics
 {
-    public ref struct GeometryWriter<TVertex> where TVertex : unmanaged
+    public readonly ref struct GeometryWriter<TVertex> where TVertex : unmanaged
     {
-        public readonly int VertexCount => _vertexCount;
-        public readonly int IndexCount => _indexCount;
+        public int VertexCount => _vertexCount;
+        public int IndexCount => _indexCount;
 
         private readonly Span<TVertex> _vertices;
         private readonly Span<uint> _indices;
-
         private readonly uint _baseVertex;
 
-        private int _vertexCount;
-        private int _indexCount;
+        private readonly ref int _vertexCount;
+        private readonly ref int _indexCount;
 
-        public GeometryWriter(Span<TVertex> vertices, Span<uint> indices, uint baseVertex = 0)
+        public GeometryWriter(Span<TVertex> vertices, Span<uint> indices, ref int vertexCount, ref int indexCount, uint baseVertex = 0)
         {
             _vertices = vertices;
             _indices = indices;
 
             _baseVertex = baseVertex;
 
-            _vertexCount = 0;
-            _indexCount = 0;
+            _vertexCount = ref vertexCount;
+            _indexCount = ref indexCount;
         }
 
         public int AddVertex(in TVertex vertex)
@@ -33,14 +32,17 @@ namespace MBG.Graphics
                 throw new InvalidOperationException("Vertex buffer is full.");
 
             Unsafe.Add(ref MemoryMarshal.GetReference(_vertices), _vertexCount) = vertex;
-            return _vertexCount++;
+
+            int localIndex = _vertexCount - (int)_baseVertex;
+            _vertexCount++;
+            return localIndex;
         }
 
         public void AddTriangle(int a, int b, int c)
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)a, (uint)_vertexCount);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)b, (uint)_vertexCount);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)c, (uint)_vertexCount);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)a, (uint)(_vertexCount - (int)_baseVertex));
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)b, (uint)(_vertexCount - (int)_baseVertex));
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)c, (uint)(_vertexCount - (int)_baseVertex));
 
             if (_indices.Length - _indexCount < 3)
                 throw new InvalidOperationException("Index buffer is full.");

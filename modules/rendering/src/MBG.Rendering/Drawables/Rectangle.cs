@@ -21,10 +21,10 @@ namespace MBG.Rendering.Drawables
 
         public readonly void Write(ref GeometryWriter<Vertex2D> writer)
         {
-            int a = writer.AddVertex(new Vertex2D(new(-0.5f, -0.5f), new Vector2(0, 0)));
-            int b = writer.AddVertex(new Vertex2D(new(0.5f, -0.5f), new Vector2(1, 0)));
-            int c = writer.AddVertex(new Vertex2D(new(0.5f, 0.5f), new Vector2(1, 1)));
-            int d = writer.AddVertex(new Vertex2D(new(-0.5f, 0.5f), new Vector2(0, 1)));
+            int a = writer.AddVertex(new Vertex2D(new(-0.5f, -0.5f), new(0, 1)));
+            int b = writer.AddVertex(new Vertex2D(new(0.5f, -0.5f), new(1, 1)));
+            int c = writer.AddVertex(new Vertex2D(new(0.5f, 0.5f), new(1, 0)));
+            int d = writer.AddVertex(new Vertex2D(new(-0.5f, 0.5f), new(0, 0)));
 
             writer.AddTriangle(a, b, c);
             writer.AddTriangle(a, c, d);

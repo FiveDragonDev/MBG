@@ -7,7 +7,7 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
 {
     internal sealed class GLBufferBackend : IBufferBackend
     {
-        public int ByteSize { get; init; }
+        public int ByteSize { get; private set; }
         public BufferUpdateHint UpdateHint { get; init; }
 
         public BufferUsage Usage { get; init; }
@@ -72,6 +72,55 @@ namespace MBG.Graphics.Backend.OpenGL.Resources
                 GL.BufferData(BufferTarget.CopyWriteBuffer, ByteSize, nint.Zero, NativeHint);
 
             GL.BufferSubData(BufferTarget.CopyWriteBuffer, byteOffset, data.Length, ref MemoryMarshal.GetReference(data));
+        }
+
+        public void Resize(int byteSize, BufferResizeMode mode = BufferResizeMode.Preserve)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(byteSize);
+
+            if (byteSize == ByteSize) return;
+            
+            if (mode is not BufferResizeMode.Preserve and not BufferResizeMode.Discard)
+                throw new ArgumentOutOfRangeException(nameof(mode));
+
+            _device.MakeCurrent();
+
+            const BufferTarget Read = BufferTarget.CopyReadBuffer;
+            const BufferTarget Write = BufferTarget.CopyWriteBuffer;
+
+            int copySize = mode == BufferResizeMode.Preserve ? Math.Min(ByteSize, byteSize) : 0;
+
+            int temporaryHandle = 0;
+            try
+            {
+                if (copySize > 0)
+                {
+                    temporaryHandle = GL.GenBuffer();
+
+                    GL.BindBuffer(Write, temporaryHandle);
+                    GL.BufferData(Write, copySize, nint.Zero, NativeHint);
+
+                    GL.BindBuffer(Read, _handle);
+                    GL.CopyBufferSubData(Read, Write, 0, 0, copySize);
+                }
+
+                GL.BindBuffer(Write, _handle);
+                GL.BufferData(Write, byteSize, nint.Zero, NativeHint);
+
+                if (copySize > 0)
+                {
+                    GL.BindBuffer(Read, temporaryHandle);
+                    GL.CopyBufferSubData(Read, Write, 0, 0, copySize);
+                }
+
+                GLGraphicsDevice.CheckError("buffer resize");
+            }
+            finally
+            {
+                if (temporaryHandle != 0) GL.DeleteBuffer(temporaryHandle);
+            }
+
+            ByteSize = byteSize;
         }
 
         public void Dispose() => _device.DeleteBuffer(this);

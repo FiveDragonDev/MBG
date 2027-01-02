@@ -4,6 +4,7 @@ using MBG.Core.Mathematics.Vectors;
 using MBG.Engine.Ecs;
 using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Queries;
+using MBG.Engine.Resources;
 using MBG.Engine.Runtime;
 using MBG.Engine.Scheduling.Systems;
 using MBG.Game.Base.Components;
@@ -23,6 +24,8 @@ using MBG.Platform.Windowing;
 using MBG.Rendering;
 using MBG.Rendering.Drawables;
 using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace MBG.Demo
 {
@@ -46,13 +49,10 @@ namespace MBG.Demo
         private GraphicsDevice _device = null!;
         private PresentationSurface _surface = null!;
 
-        private readonly Vertex2D[] _vertices = new Vertex2D[4];
-        private readonly uint[] _indices = new uint[6];
+        private GeometryBuffer<Vertex2D> _geometryBuffer = null!;
 
-        private Buffer<Vertex2D> _vbo = null!;
-        private Buffer<uint> _ebo = null!;
         private Buffer<UniformTransform> _ubo = null!;
-        private readonly UniformTransform[] _uboScratch = new UniformTransform[1];
+        private UniformTransform _uboScratch;
 
         private Sampler _sampler = null!;
         private Texture2D _texture = null!;
@@ -86,17 +86,13 @@ namespace MBG.Demo
             _device = graphics.CreateDevice(glWindow);
             _surface = graphics.CreateSurface(_device, glWindow);
 
-            _vbo = _device.CreateBuffer<Vertex2D>(BufferUsage.Vertex, _vertices.Length, BufferUpdateHint.Streaming);
-            _ebo = _device.CreateBuffer<uint>(BufferUsage.Index, _indices.Length, BufferUpdateHint.Streaming);
+            _geometryBuffer = new(_device, 4, 6);
             _ubo = _device.CreateBuffer<UniformTransform>(BufferUsage.Uniform, 1, BufferUpdateHint.Streaming);
 
             _sampler = _device.CreateSampler(new() { Filter = TextureFilter.Nearest });
-            _texture = _device.CreateTexture2D(new(2, 2, TextureFormat.RGB8), [
-                11, 11, 11,
-                196, 4, 2,
-                16, 196, 32,
-                16, 80, 255,
-            ]);
+
+            var textureStream = ResourceLoader.Open(Assembly.GetExecutingAssembly(), "test.png");
+            _texture = TextureLoader.FromStream(_device, textureStream);
 
             _rectangle = new(Vector2.Zero, new(0.2f));
 
@@ -107,12 +103,12 @@ namespace MBG.Demo
                 layout(location = 0) in vec2 aPos;
                 layout(location = 1) in vec2 aUv;
 
-                layout(std140) uniform Transform { mat4 uMvp; };
+                layout(std140) uniform Transform { mat4x4 uMvp; };
 
                 out vec2 vUv;
 
                 void main() {
-                    gl_Position = vec4((uMvp * vec4(aPos, 0, 1)).xy, 0, 1);
+                    gl_Position = uMvp * vec4(aPos, 0, 1);
                     vUv = aUv;
                 }
                 """);
@@ -134,7 +130,7 @@ namespace MBG.Demo
             _pipeline = _device.CreateGraphicsPipeline()
                 .WithShaders(vertexShader, fragmentShader)
                 .WithLayout(Vertex2D.Layout)
-                .WithBindingLayout(new([new("uTexture", 0)], [new("Transform", 0, 64)]))
+                .WithBindingLayout(new([new("uTexture", 0)], [new("Transform", 0, Unsafe.SizeOf<UniformTransform>())]))
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
@@ -158,7 +154,7 @@ namespace MBG.Demo
             _windowSystem.ProcessEvents();
 
             _ = _window.PollEvents();
-            
+
             if (!_window.IsOpen) return;
 
             if (!_surface.TryAcquireFrame(out var acquired))
@@ -176,14 +172,24 @@ namespace MBG.Demo
                 ColorLoad = AttachmentLoadOperation.Clear,
                 ClearColor = new(0, 0, 0, 1),
             });
+
+            var (w, h) = (frame.ColorTarget.Width, frame.ColorTarget.Height);
+            encoder.SetViewport(0, 0, w, h);
+
+            const float ViewHeightUnits = 2;
+            float aspect = (float)w / h;
+            float viewWidthU = ViewHeightUnits * aspect;
+
+            var projection = Matrix4x4.CreateOrthographic(viewWidthU, ViewHeightUnits, 0.1f, 100);
+
             encoder.SetPipeline(_pipeline);
 
             encoder.SetTexture(0, _texture);
             encoder.SetSampler(0, _sampler);
 
             encoder.SetUniformBuffer(0, _ubo);
-            encoder.SetVertexBuffer(0, _vbo);
-            encoder.SetIndexBuffer(_ebo);
+            encoder.SetVertexBuffer(0, _geometryBuffer.VertexBuffer);
+            encoder.SetIndexBuffer(_geometryBuffer.IndexBuffer);
 
             var alpha = ctx.Time.InterpolationWeight;
 
@@ -200,17 +206,18 @@ namespace MBG.Demo
 
                     _rectangle.Position = interpolated.ToSystemVector2();
 
-                    GeometryWriter<Vertex2D> writer = new(_vertices, _indices);
+                    _geometryBuffer.Reserve(4, 6);
+                    var writer = _geometryBuffer.Writer;
                     _rectangle.Write(ref writer);
-                    if (writer.IndexCount == 0) continue;
+                    if (_geometryBuffer.IndicesCount == 0) continue;
 
-                    _uboScratch[0] = new UniformTransform { Mvp = _rectangle.TransformMatrix };
+                    _uboScratch.Mvp = _rectangle.TransformMatrix * projection;
 
-                    encoder.UpdateBuffer(_ubo, _uboScratch);
-                    encoder.UpdateBuffer(_vbo, _vertices.AsSpan(0, writer.VertexCount));
-                    encoder.UpdateBuffer(_ebo, _indices.AsSpan(0, writer.IndexCount));
+                    encoder.UpdateBuffer(_ubo, [_uboScratch]);
+                    _geometryBuffer.Upload();
 
-                    encoder.DrawIndexed(writer.IndexCount);
+                    encoder.DrawIndexed(_geometryBuffer.IndicesCount);
+                    _geometryBuffer.Reset();
                 }
             }
 
@@ -225,8 +232,7 @@ namespace MBG.Demo
         public void Dispose()
         {
             _ubo.Dispose();
-            _ebo.Dispose();
-            _vbo.Dispose();
+            _geometryBuffer.Dispose();
 
             _texture.Dispose();
             _sampler.Dispose();
@@ -255,7 +261,7 @@ namespace MBG.Demo
                 .AddSystem(view)
                 .AddPhysics(new(0, -1));
 
-            for (int i = 0; i <= 2; i++)
+            for (int i = 0; i < 3; i++)
             {
                 var e = world.Create(
                     new Position(new((Fixed32)(0.5f * (i - 1)), 0)),

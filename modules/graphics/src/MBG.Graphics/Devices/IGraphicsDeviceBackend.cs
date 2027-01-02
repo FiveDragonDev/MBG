@@ -9,6 +9,17 @@ namespace MBG.Graphics.Devices
     public enum IndexFormat { UInt16, UInt32 }
     public enum PresentMode { Immediate, VSync }
 
+    public static class IndexFormatExtensions
+    {
+        public static int SizeInBytes(this IndexFormat format) => format switch
+        {
+            IndexFormat.UInt16 => sizeof(ushort),
+            IndexFormat.UInt32 => sizeof(uint),
+
+            _ => throw new ArgumentOutOfRangeException(nameof(format))
+        };
+    }
+
     public interface IGraphicsDeviceBackend : IDisposable
     {
         GraphicsDeviceInformation? Information => null;

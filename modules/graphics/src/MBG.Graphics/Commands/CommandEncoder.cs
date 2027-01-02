@@ -22,8 +22,9 @@ namespace MBG.Graphics.Commands
         private RenderPassDescription? _pass;
         private VertexLayout? _layout;
         private PipelineLayout? _bindings;
+        private IBufferBackend? _indexBuffer;
         private int _pipeline = -1, _vertices = -1, _indices = -1;
-        private int _vertexSize, _indexCount;
+        private int _vertexSize;
         private IndexFormat _indexFormat;
 
         internal CommandEncoder(GraphicsDevice device)
@@ -125,7 +126,7 @@ namespace MBG.Graphics.Commands
                 throw new ArgumentException("Index elements must be ushort or uint.");
 
             _indices = Track(buffer);
-            _indexCount = buffer.ElementCount;
+            _indexBuffer = (IBufferBackend)buffer.Lifetime.Backend;
             _indexFormat = typeof(T) == typeof(ushort) ? IndexFormat.UInt16 : IndexFormat.UInt32;
         }
 
@@ -230,7 +231,9 @@ namespace MBG.Graphics.Commands
 
             ArgumentOutOfRangeException.ThrowIfNegative(indexCount);
             ArgumentOutOfRangeException.ThrowIfNegative(indexOffset);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(indexOffset, _indexCount - indexCount);
+
+            int availableIndices = _indexBuffer!.ByteSize / _indexFormat.SizeInBytes();
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(indexOffset, availableIndices - indexCount);
 
             for (int i = 0; i < _bindings!.Textures.Count; i++)
             {

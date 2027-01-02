@@ -4,6 +4,12 @@ using System.Runtime.InteropServices;
 
 namespace MBG.Graphics.Resources.Buffers
 {
+    public enum BufferResizeMode
+    {
+        Preserve,
+        Discard
+    }
+
     public interface IBufferBackend : IDisposable
     {
         int ByteSize { get; }
@@ -12,6 +18,8 @@ namespace MBG.Graphics.Resources.Buffers
 
         /// <summary>Consumes/copies bytes synchronously; never retains caller memory.</summary>
         void Update(ReadOnlySpan<byte> data, int byteOffset = 0);
+
+        void Resize(int byteSize, BufferResizeMode mode = BufferResizeMode.Preserve);
     }
 
     public sealed class Buffer<T> : GraphicsResource where T : unmanaged
@@ -34,6 +42,12 @@ namespace MBG.Graphics.Resources.Buffers
         {
             ValidateUpdate(data, elementOffset);
             _backend.Update(MemoryMarshal.AsBytes(data), checked(elementOffset * Unsafe.SizeOf<T>()));
+        }
+
+        public void Resize(int elementCount, BufferResizeMode mode = BufferResizeMode.Preserve)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(elementCount);
+            _backend.Resize(checked(elementCount * Unsafe.SizeOf<T>()), mode);
         }
 
         internal void ValidateUpdate(ReadOnlySpan<T> data, int elementOffset)
