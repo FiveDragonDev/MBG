@@ -324,8 +324,13 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             if ((uint)slot >= (uint)_maxTextureSlots) throw new ArgumentOutOfRangeException(nameof(slot));
             BindSampler(slot, sampler is null ? 0 : ((GLSamplerBackend)sampler).Handle);
         }
+        void IRenderCommandBackend.DrawIndexed(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices, IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat) =>
+            DrawIndexedInternal(pipelineBackend, vertices, indices, indexCount, 1, indexOffset, indexFormat);
 
-        void IRenderCommandBackend.DrawIndexed(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices, IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat)
+        void IRenderCommandBackend.DrawIndexedInstanced(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices, IBufferBackend indices, int indexCount, int instanceCount, int indexOffset, IndexFormat indexFormat) =>
+            DrawIndexedInternal(pipelineBackend, vertices, indices, indexCount, instanceCount, indexOffset, indexFormat);
+
+        private void DrawIndexedInternal(IGraphicsPipelineBackend pipelineBackend, IBufferBackend vertices, IBufferBackend indices, int indexCount, int instanceCount, int indexOffset, IndexFormat indexFormat)
         {
             var pipeline = (Pipeline)pipelineBackend;
             if (pipeline.Description.DepthState.TestEnabled && !_passHasDepth)
@@ -352,6 +357,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                 // VertexAttribPointer captures ArrayBuffer; ElementArrayBuffer belongs to this VAO.
                 if (_vertices != vertices) GL.BindBuffer(BufferTarget.ArrayBuffer, ((GLBufferBackend)vertices).Handle);
 
+                int divisor = pipeline.VertexLayout.InstanceDivisor;
                 foreach (var attribute in pipeline.VertexLayout.Attributes)
                 {
                     var format = attribute.Format;
@@ -364,7 +370,7 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
                         pipeline.VertexLayout.StrideInBytes, attribute.OffsetInBytes);
 
                     GL.EnableVertexAttribArray(attribute.Location);
-                    GL.VertexAttribDivisor(attribute.Location, 0);
+                    GL.VertexAttribDivisor(attribute.Location, divisor);
 
                     _enabledAttributes.Add(attribute.Location);
                 }
@@ -374,9 +380,12 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
             pipeline.Shader.Use(pipeline.Bindings);
 
-            GL.DrawElements(GetTopology(pipeline.Description.Topology), indexCount,
-                shortIndices ? DrawElementsType.UnsignedShort : DrawElementsType.UnsignedInt,
-                (nint)checked((long)indexOffset * (shortIndices ? 2 : 4)));
+            var topology = GetTopology(pipeline.Description.Topology);
+            var elementType = shortIndices ? DrawElementsType.UnsignedShort : DrawElementsType.UnsignedInt;
+            nint indexOffsetBytes = (nint)checked((long)indexOffset * (shortIndices ? 2 : 4));
+
+            if (instanceCount == 1) GL.DrawElements(topology, indexCount, elementType, indexOffsetBytes);
+            else GL.DrawElementsInstanced(topology, indexCount, elementType, indexOffsetBytes, instanceCount);
         }
 
         void IGraphicsDeviceBackend.WaitIdle()

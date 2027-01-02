@@ -2,20 +2,28 @@
 
 namespace MBG.Graphics.Resources.Vertices
 {
+    public enum VertexStepRate
+    {
+        PerVertex = 0,
+        PerInstance = 1,
+    }
+
     public sealed class VertexLayout
     {
         public ReadOnlySpan<VertexAttribute> Attributes => _attributes;
+        public int InstanceDivisor => (int)StepRate;
+
         public readonly int StrideInBytes;
-        public readonly int InstanceDivisor; // 0 = per-vertex, 1 = per-instance, etc.
+        public readonly VertexStepRate StepRate;
 
         private readonly VertexAttribute[] _attributes;
 
-        public VertexLayout(int strideInBytes, VertexAttribute[] attributes, int instanceDivisor = 0)
+        public VertexLayout(int strideInBytes, VertexAttribute[] attributes, VertexStepRate stepRate = VertexStepRate.PerVertex)
         {
             ArgumentNullException.ThrowIfNull(attributes);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(attributes.Length);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(strideInBytes);
-            ArgumentOutOfRangeException.ThrowIfNegative(instanceDivisor);
+            if (!Enum.IsDefined(stepRate)) throw new ArgumentOutOfRangeException(nameof(stepRate));
 
             HashSet<int> locations = [];
             foreach (var attribute in attributes)
@@ -29,11 +37,13 @@ namespace MBG.Graphics.Resources.Vertices
 
             StrideInBytes = strideInBytes;
             _attributes = [.. attributes];
-            InstanceDivisor = instanceDivisor;
+            StepRate = stepRate;
         }
 
-        public static VertexLayout For<TVertex>(params VertexAttribute[] attributes) where TVertex : unmanaged => new(Unsafe.SizeOf<TVertex>(), attributes, 0);
+        public static VertexLayout For<TVertex>(params VertexAttribute[] attributes) where TVertex : unmanaged =>
+            new(Unsafe.SizeOf<TVertex>(), attributes, VertexStepRate.PerVertex);
 
-        public static VertexLayout For<TVertex>(int instanceDivisor, params VertexAttribute[] attributes) where TVertex : unmanaged => new(Unsafe.SizeOf<TVertex>(), attributes, instanceDivisor);
+        public static VertexLayout PerInstance<TVertex>(params VertexAttribute[] attributes) where TVertex : unmanaged =>
+            new(Unsafe.SizeOf<TVertex>(), attributes, VertexStepRate.PerInstance);
     }
 }

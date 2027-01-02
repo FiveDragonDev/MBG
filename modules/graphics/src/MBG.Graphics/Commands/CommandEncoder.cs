@@ -254,6 +254,41 @@ namespace MBG.Graphics.Commands
             });
         }
 
+        public void DrawIndexedInstanced(int indexCount, int instanceCount, int indexOffset = 0)
+        {
+            EnsurePass();
+            if (_pipeline < 0 || _vertices < 0 || _indices < 0)
+                throw new InvalidOperationException("Bind a pipeline, vertex buffer and index buffer before drawing.");
+
+            if (_layout!.StrideInBytes != _vertexSize)
+                throw new ArgumentException("Vertex buffer element size does not match the layout stride.");
+
+            ArgumentOutOfRangeException.ThrowIfNegative(indexCount);
+            ArgumentOutOfRangeException.ThrowIfNegative(indexOffset);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(instanceCount);
+
+            int availableIndices = _indexBuffer!.ByteSize / _indexFormat.SizeInBytes();
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(indexOffset, availableIndices - indexCount);
+
+            for (int i = 0; i < _bindings!.Textures.Count; i++)
+            {
+                var binding = _bindings.Textures[i];
+                if (!_textureSlots.Contains(binding.Slot))
+                    throw new InvalidOperationException($"Bind texture slot {binding.Slot} ('{binding.Name}') before drawing.");
+            }
+            for (int i = 0; i < _bindings!.Uniforms.Count; i++)
+            {
+                var binding = _bindings.Uniforms[i];
+                if (!_uniformSlots.Contains(binding.Slot))
+                    throw new InvalidOperationException($"Bind uniform slot {binding.Slot} ('{binding.Name}') before drawing.");
+            }
+
+            _storage!.Add(new(CommandKind.DrawIndexedInstanced)
+            {
+                Draw = new(_pipeline, _vertices, _indices, indexCount, indexOffset, _indexFormat, instanceCount)
+            });
+        }
+
         public void EndRenderPass()
         {
             EnsurePass();

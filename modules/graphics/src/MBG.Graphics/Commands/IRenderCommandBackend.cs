@@ -22,6 +22,7 @@ namespace MBG.Graphics.Commands
         void UpdateBuffer(IBufferBackend buffer, ReadOnlySpan<byte> data, int byteOffset) => buffer.Update(data, byteOffset);
         void UpdateTexture(ITexture2DBackend texture, ReadOnlySpan<byte> data, int x, int y, int width, int height) => texture.Update(data, x, y, width, height);
 
-        void DrawIndexed(IGraphicsPipelineBackend pipeline, IBufferBackend vertices, IBufferBackend indices, int indexCount, int indexOffset, IndexFormat indexFormat);
+        void DrawIndexed(IGraphicsPipelineBackend pipeline, IBufferBackend vertices, IBufferBackend indices, int indexCount, int indexOffset, IndexFormat format);
+        void DrawIndexedInstanced(IGraphicsPipelineBackend pipeline, IBufferBackend vertices, IBufferBackend indices, int indexCount, int instanceCount, int indexOffset, IndexFormat format);
     }
 }

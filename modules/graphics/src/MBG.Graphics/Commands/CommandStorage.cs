@@ -10,13 +10,20 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Graphics.Commands
 {
-    internal enum CommandKind { BeginRenderPass, EndRenderPass, Clear, Viewport, Texture, Uniform, Sampler, BufferUpdate, TextureUpdate, DrawIndexed }
+    internal enum CommandKind
+    {
+        BeginRenderPass, EndRenderPass,
+        Clear, Viewport,
+        Texture, Uniform, Sampler,
+        BufferUpdate, TextureUpdate,
+        DrawIndexed, DrawIndexedInstanced,
+    }
 
     internal readonly record struct ViewportPayload(int X, int Y, int Width, int Height);
     internal readonly record struct TexturePayload(int Slot, int Resource);
     internal readonly record struct UniformPayload(int Slot, int Resource);
     internal readonly record struct UpdatePayload(int Resource, int Staging, int Length, int ByteOffset);
-    internal readonly record struct DrawPayload(int Pipeline, int Vertices, int Indices, int Count, int Offset, IndexFormat Format);
+    internal readonly record struct DrawPayload(int Pipeline, int Vertices, int Indices, int Count, int Offset, IndexFormat Format, int InstanceCount = 1);
 
     internal readonly record struct CommandRecord(CommandKind Kind)
     {
@@ -160,6 +167,13 @@ namespace MBG.Graphics.Commands
                         backend.DrawIndexed(GetBackend<IGraphicsPipelineBackend>(draw.Pipeline),
                             GetBackend<IBufferBackend>(draw.Vertices), GetBackend<IBufferBackend>(draw.Indices),
                             draw.Count, draw.Offset, draw.Format);
+                        break;
+
+                    case CommandKind.DrawIndexedInstanced:
+                        var inst = command.Draw;
+                        backend.DrawIndexedInstanced(GetBackend<IGraphicsPipelineBackend>(inst.Pipeline),
+                            GetBackend<IBufferBackend>(inst.Vertices), GetBackend<IBufferBackend>(inst.Indices),
+                            inst.Count, inst.InstanceCount, inst.Offset, inst.Format);
                         break;
 
                     default: throw new InvalidOperationException("Unknown command kind.");

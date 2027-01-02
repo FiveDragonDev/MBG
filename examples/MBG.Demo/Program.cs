@@ -33,10 +33,7 @@ namespace MBG.Demo
 {
     internal sealed class DemoViewSystem : IFrameSystem
     {
-        private struct UniformTransform
-        {
-            public Matrix4x4 Mvp;
-        }
+        private const int MaxInstances = 128;
 
         private static readonly QueryDescription _renderables = QueryDescription.Create()
             .WithAll<Position>()
@@ -53,8 +50,8 @@ namespace MBG.Demo
 
         private GeometryBuffer<Vertex2D> _geometryBuffer = null!;
 
-        private Buffer<UniformTransform> _ubo = null!;
-        private UniformTransform _uboScratch;
+        private Buffer<Matrix4x4> _ubo = null!;
+        private readonly Matrix4x4[] _mvpScratch = new Matrix4x4[MaxInstances];
 
         private Sampler _sampler = null!;
         private Texture2D _texture = null!;
@@ -87,7 +84,7 @@ namespace MBG.Demo
             _surface = graphics.CreateSurface(_device, glWindow);
 
             _geometryBuffer = new(_device, 4, 6);
-            _ubo = _device.CreateBuffer<UniformTransform>(BufferUsage.Uniform, 1, BufferUpdateHint.Streaming);
+            _ubo = _device.CreateBuffer<Matrix4x4>(BufferUsage.Uniform, MaxInstances, BufferUpdateHint.Streaming);
 
             _sampler = _device.CreateSampler(new() { Filter = TextureFilter.Nearest });
 
@@ -97,18 +94,18 @@ namespace MBG.Demo
             _rectangle = new(Vector2.Zero, Vector2.Zero);
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
-                """
+                $$"""
                 #version 330 core
 
                 layout(location = 0) in vec2 aPos;
                 layout(location = 1) in vec2 aUv;
 
-                layout(std140) uniform Transform { mat4x4 uMvp; };
+                layout(std140) uniform Transform { mat4x4 uMvps[{{MaxInstances}}]; };
 
                 out vec2 vUv;
 
                 void main() {
-                    gl_Position = uMvp * vec4(aPos, 0, 1);
+                    gl_Position = uMvps[gl_InstanceID] * vec4(aPos, 0, 1);
                     vUv = aUv;
                 }
                 """);
@@ -130,10 +127,22 @@ namespace MBG.Demo
             _pipeline = _device.CreateGraphicsPipeline()
                 .WithShaders(vertexShader, fragmentShader)
                 .WithLayout(Vertex2D.Layout)
-                .WithBindingLayout(new([new("uTexture", 0)], [new("Transform", 0, Unsafe.SizeOf<UniformTransform>())]))
+                .WithBindingLayout(new(
+                    [new("uTexture", 0)],
+                    [new("Transform", 0, MaxInstances * Unsafe.SizeOf<Matrix4x4>())]))
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
+
+            _rectangle.Position = Vector2.Zero;
+            _rectangle.Size = Vector2.One;
+            
+            _geometryBuffer.Reserve(4, 6);
+            
+            var writer = _geometryBuffer.Writer;
+            _rectangle.Write(ref writer);
+
+            _geometryBuffer.Upload();
         }
 
         public void Frame(in FrameSystemContext ctx)
@@ -180,9 +189,12 @@ namespace MBG.Demo
 
             var alpha = ctx.Time.InterpolationWeight;
 
+            int instanceCount = 0;
+
             foreach (var chunk in ctx.World.Query(_renderables))
             {
-                var entities = chunk.Entities;
+                if (instanceCount >= MaxInstances) break;
+
                 var positions = chunk.Read<Position>();
                 var colliders = chunk.Read<BoxCollider>();
 
@@ -196,25 +208,20 @@ namespace MBG.Demo
                 }
                 else MemoryMarshal.Cast<Position, Vec2Fix32>(positions).CopyTo(interpolatedPositions);
 
-                for (int i = 0; i < chunk.Count; i++)
+                for (int i = 0; i < chunk.Count && instanceCount < MaxInstances; i++)
                 {
                     var box = colliders[i].ToWorld(interpolatedPositions[i]);
                     _rectangle.Position = box.Center.ToSystemVector2();
                     _rectangle.Size = box.Size.ToSystemVector2();
 
-                    _geometryBuffer.Reserve(4, 6);
-                    var writer = _geometryBuffer.Writer;
-                    _rectangle.Write(ref writer);
-                    if (_geometryBuffer.IndicesCount == 0) continue;
-
-                    _uboScratch.Mvp = _rectangle.TransformMatrix * projection;
-
-                    encoder.UpdateBuffer(_ubo, [_uboScratch]);
-                    _geometryBuffer.Upload();
-
-                    encoder.DrawIndexed(_geometryBuffer.IndicesCount);
-                    _geometryBuffer.Reset();
+                    _mvpScratch[instanceCount++] = _rectangle.TransformMatrix * projection;
                 }
+            }
+
+            if (instanceCount > 0)
+            {
+                encoder.UpdateBuffer(_ubo, _mvpScratch.AsSpan(0, instanceCount));
+                encoder.DrawIndexedInstanced(_geometryBuffer.IndicesCount, instanceCount);
             }
 
             encoder.EndRenderPass();

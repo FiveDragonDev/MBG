@@ -7,7 +7,7 @@ namespace MBG.Rendering
     [StructLayout(LayoutKind.Sequential)]
     public struct Vertex2D(Vector2 pos, Vector2 uv)
     {
-        public static readonly VertexLayout Layout = VertexLayout.For<Vertex2D>(0,
+        public static readonly VertexLayout Layout = VertexLayout.For<Vertex2D>(
             new(0, (int)Marshal.OffsetOf<Vertex2D>(nameof(Position)), VertexFormat.F32x2),
             new(1, (int)Marshal.OffsetOf<Vertex2D>(nameof(UV)), VertexFormat.F32x2));
 
