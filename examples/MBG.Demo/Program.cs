@@ -1,5 +1,8 @@
 ﻿using MBG.Core.Geometry;
+using MBG.Core.Mathematics.FixedPoint;
+using MBG.Core.Mathematics.Vectors;
 using MBG.Engine.Ecs;
+using MBG.Engine.Ecs.Entities;
 using MBG.Engine.Ecs.Queries;
 using MBG.Engine.Runtime;
 using MBG.Engine.Scheduling.Systems;
@@ -23,9 +26,14 @@ using System.Numerics;
 
 namespace MBG.Demo
 {
-    internal sealed class DemoViewSystem : IFrameSystem
+    internal sealed class DemoViewSystem : ITickSystem, IFrameSystem
     {
-        private static readonly QueryDescription _moving = QueryDescription.Create()
+        private struct UniformTransform
+        {
+            public Matrix4x4 Mvp;
+        }
+
+        private static readonly QueryDescription _renderables = QueryDescription.Create()
             .WithAll<Position>()
             .WithAll<Velocity>()
             .Build();
@@ -43,6 +51,8 @@ namespace MBG.Demo
 
         private Buffer<Vertex2D> _vbo = null!;
         private Buffer<uint> _ebo = null!;
+        private Buffer<UniformTransform> _ubo = null!;
+        private readonly UniformTransform[] _uboScratch = new UniformTransform[1];
 
         private Sampler _sampler = null!;
         private Texture2D _texture = null!;
@@ -50,6 +60,8 @@ namespace MBG.Demo
         private GraphicsPipeline _pipeline = null!;
 
         private Rectangle _rectangle;
+
+        private readonly Dictionary<EntityHandle, Vec2Fix32> _previousPositions = [];
 
         public void Initialize(in SystemInitializationContext ctx)
         {
@@ -76,6 +88,7 @@ namespace MBG.Demo
 
             _vbo = _device.CreateBuffer<Vertex2D>(BufferUsage.Vertex, _vertices.Length, BufferUpdateHint.Streaming);
             _ebo = _device.CreateBuffer<uint>(BufferUsage.Index, _indices.Length, BufferUpdateHint.Streaming);
+            _ubo = _device.CreateBuffer<UniformTransform>(BufferUsage.Uniform, 1, BufferUpdateHint.Streaming);
 
             _sampler = _device.CreateSampler(new() { Filter = TextureFilter.Nearest });
             _texture = _device.CreateTexture2D(new(2, 2, TextureFormat.RGB8), [
@@ -85,28 +98,28 @@ namespace MBG.Demo
                 16, 80, 255,
             ]);
 
-            _rectangle = new(Vector2.Zero, Vector2.One);
+            _rectangle = new(Vector2.Zero, new(0.2f));
 
             var vertexShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
                 #version 330 core
-                
+
                 layout(location = 0) in vec2 aPos;
                 layout(location = 1) in vec2 aUv;
-                
-                out vec2 vUv;
-                
-                void main() {
-                    mat2 transform = mat2(0.2, 0, 0, 0.2);
 
-                    gl_Position = vec4(transform * aPos, 0, 1);
+                layout(std140) uniform Transform { mat4 uMvp; };
+
+                out vec2 vUv;
+
+                void main() {
+                    gl_Position = vec4((uMvp * vec4(aPos, 0, 1)).xy, 0, 1);
                     vUv = aUv;
                 }
                 """);
             var fragmentShader = ShaderCode.FromSource(ShaderCodeFormat.Glsl,
                 """
                 #version 330 core
-                
+
                 in vec2 vUv;
 
                 uniform sampler2D uTexture;
@@ -121,10 +134,23 @@ namespace MBG.Demo
             _pipeline = _device.CreateGraphicsPipeline()
                 .WithShaders(vertexShader, fragmentShader)
                 .WithLayout(Vertex2D.Layout)
-                .WithBindingLayout(new(new TextureBinding("uTexture", 0)))
+                .WithBindingLayout(new([new("uTexture", 0)], [new("Transform", 0, 64)]))
                 .WithBlendState(BlendState.AlphaBlend)
                 .WithDepthState(DepthState.Disabled)
                 .Build();
+        }
+
+        public void Tick(in TickSystemContext ctx)
+        {
+            _previousPositions.Clear();
+            foreach (var chunk in ctx.World.Query(_renderables))
+            {
+                var entities = chunk.Entities;
+                var positions = chunk.Read<Position>();
+
+                for (int i = 0; i < chunk.Count; i++)
+                    _previousPositions[entities[i]] = positions[i].Value;
+            }
         }
 
         public void Frame(in FrameSystemContext ctx)
@@ -132,7 +158,7 @@ namespace MBG.Demo
             _windowSystem.ProcessEvents();
 
             _ = _window.PollEvents();
-
+            
             if (!_window.IsOpen) return;
 
             if (!_surface.TryAcquireFrame(out var acquired))
@@ -148,39 +174,44 @@ namespace MBG.Demo
             encoder.BeginRenderPass(new RenderPassDescription(frame.ColorTarget)
             {
                 ColorLoad = AttachmentLoadOperation.Clear,
-                ClearColor = new(0, 0, 0, 1)
+                ClearColor = new(0, 0, 0, 1),
             });
             encoder.SetPipeline(_pipeline);
 
             encoder.SetTexture(0, _texture);
             encoder.SetSampler(0, _sampler);
 
-            GeometryWriter<Vertex2D> writer = new(_vertices, _indices);
+            encoder.SetUniformBuffer(0, _ubo);
+            encoder.SetVertexBuffer(0, _vbo);
+            encoder.SetIndexBuffer(_ebo);
 
-            Position? pos = null;
-            foreach (var chunk in ctx.World.Query(_moving))
+            var alpha = ctx.Time.InterpolationWeight;
+
+            foreach (var chunk in ctx.World.Query(_renderables))
             {
-                if (chunk.Count == 0) continue;
+                var entities = chunk.Entities;
+                var positions = chunk.Read<Position>();
 
-                pos = chunk.Read<Position>()[0];
-                break;
-            }
+                for (int i = 0; i < chunk.Count; i++)
+                {
+                    var current = positions[i].Value;
+                    var previous = _previousPositions.TryGetValue(entities[i], out var prev) ? prev : current;
+                    var interpolated = Vec2Fix32.Lerp(previous, current, alpha);
 
-            if (pos.HasValue)
-            {
-                _rectangle.Position = pos.Value.Value.ToSystemVector2();
-                _rectangle.Write(ref writer);
-            }
+                    _rectangle.Position = interpolated.ToSystemVector2();
 
-            if (writer.IndexCount > 0)
-            {
-                encoder.UpdateBuffer(_vbo, _vertices.AsSpan(0, writer.VertexCount));
-                encoder.UpdateBuffer(_ebo, _indices.AsSpan(0, writer.IndexCount));
+                    GeometryWriter<Vertex2D> writer = new(_vertices, _indices);
+                    _rectangle.Write(ref writer);
+                    if (writer.IndexCount == 0) continue;
 
-                encoder.SetVertexBuffer(0, _vbo);
-                encoder.SetIndexBuffer(_ebo);
+                    _uboScratch[0] = new UniformTransform { Mvp = _rectangle.TransformMatrix };
 
-                encoder.DrawIndexed(writer.IndexCount);
+                    encoder.UpdateBuffer(_ubo, _uboScratch);
+                    encoder.UpdateBuffer(_vbo, _vertices.AsSpan(0, writer.VertexCount));
+                    encoder.UpdateBuffer(_ebo, _indices.AsSpan(0, writer.IndexCount));
+
+                    encoder.DrawIndexed(writer.IndexCount);
+                }
             }
 
             encoder.EndRenderPass();
@@ -193,6 +224,7 @@ namespace MBG.Demo
 
         public void Dispose()
         {
+            _ubo.Dispose();
             _ebo.Dispose();
             _vbo.Dispose();
 
@@ -220,13 +252,21 @@ namespace MBG.Demo
             var hostBuilder = SimulationHost.CreateBuilder()
                 .WithWorld(world)
                 .WithTickRate(TickRate)
-                .AddPhysics(new(0, -10))
-                .AddSystem(view);
+                .AddSystem(view)
+                .AddPhysics(new(0, -1));
 
-            var e = world.Create(new Position(), new Velocity(), new RigidbodyTag());
-            world.Add(e, new CircleCollider(Circle.Unit));
+            for (int i = 0; i <= 2; i++)
+            {
+                var e = world.Create(
+                    new Position(new((Fixed32)(0.5f * (i - 1)), 0)),
+                    new Velocity(new(0, (Fixed32)(i * 0.25f + 0.5f))),
+                    new RigidbodyTag());
 
-            world.Create(new Position(), new BoxCollider(AABB2.FromCorners(new(-10, -6), new(10, -5))));
+                world.Add(e, new CircleCollider(
+                    Circle.FromCenterRadius(Vec2Fix32.Zero, (Fixed32)0.1)));
+            }
+
+            world.Create(new Position(), new BoxCollider(AABB2.FromCorners(new(-10, -2), new(10, -1))));
 
             using var host = hostBuilder.Build();
             host.Initialize();
@@ -239,7 +279,7 @@ namespace MBG.Demo
                 while (!stop.IsSet && view.IsOpen)
                 {
                     host.Update();
-                    stop.Wait(1);
+                    stop.Wait(2);
                 }
             }
             finally

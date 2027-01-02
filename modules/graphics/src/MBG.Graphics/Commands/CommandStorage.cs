@@ -10,10 +10,11 @@ using System.Runtime.CompilerServices;
 
 namespace MBG.Graphics.Commands
 {
-    internal enum CommandKind { BeginRenderPass, EndRenderPass, Clear, Viewport, Texture, Sampler, BufferUpdate, TextureUpdate, DrawIndexed }
+    internal enum CommandKind { BeginRenderPass, EndRenderPass, Clear, Viewport, Texture, Uniform, Sampler, BufferUpdate, TextureUpdate, DrawIndexed }
 
     internal readonly record struct ViewportPayload(int X, int Y, int Width, int Height);
     internal readonly record struct TexturePayload(int Slot, int Resource);
+    internal readonly record struct UniformPayload(int Slot, int Resource);
     internal readonly record struct UpdatePayload(int Resource, int Staging, int Length, int ByteOffset);
     internal readonly record struct DrawPayload(int Pipeline, int Vertices, int Indices, int Count, int Offset, IndexFormat Format);
 
@@ -22,6 +23,7 @@ namespace MBG.Graphics.Commands
         internal ViewportPayload Viewport { get; init; }
         internal Vector4 Color { get; init; }
         internal TexturePayload Texture { get; init; }
+        internal UniformPayload Uniform { get; init; }
         internal DrawPayload Draw { get; init; }
         internal UpdatePayload Update { get; init; }
         internal RenderPassDescription? Pass { get; init; }
@@ -109,8 +111,8 @@ namespace MBG.Graphics.Commands
                 {
                     case CommandKind.BeginRenderPass:
                         backend.BeginRenderPass(command.Pass!,
-                            command.Texture.Slot < 0 ? null : GetBackend<ITexture2DBackend>(command.Texture.Slot),
-                            command.Texture.Resource < 0 ? null : GetBackend<ITexture2DBackend>(command.Texture.Resource),
+                            Resolve<ITexture2DBackend>(command.Texture.Slot),
+                            Resolve<ITexture2DBackend>(command.Texture.Resource),
                             command.Viewport.Width, command.Viewport.Height);
                         break;
                     case CommandKind.EndRenderPass:
@@ -126,13 +128,18 @@ namespace MBG.Graphics.Commands
                         backend.SetViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height);
                         break;
 
+                    case CommandKind.Uniform:
+                        var uniform = command.Uniform;
+                        backend.SetUniform(uniform.Slot, Resolve<IBufferBackend>(uniform.Resource));
+                        break;
+
                     case CommandKind.Texture:
                         var texture = command.Texture;
-                        backend.SetTexture(texture.Slot, texture.Resource < 0 ? null : GetBackend<ITexture2DBackend>(texture.Resource));
+                        backend.SetTexture(texture.Slot, Resolve<ITexture2DBackend>(texture.Resource));
                         break;
                     case CommandKind.Sampler:
                         var sampler = command.Texture;
-                        backend.SetSampler(sampler.Slot, sampler.Resource < 0 ? null : GetBackend<ISamplerBackend>(sampler.Resource));
+                        backend.SetSampler(sampler.Slot, Resolve<ISamplerBackend>(sampler.Resource));
                         break;
 
                     case CommandKind.BufferUpdate:
@@ -192,6 +199,7 @@ namespace MBG.Graphics.Commands
             ReleaseResources();
         }
 
+        private T? Resolve<T>(int resource) where T : class => resource < 0 ? null : GetBackend<T>(resource);
         private T GetBackend<T>(int index) where T : class => (T)_resources[index].Backend;
     }
 }

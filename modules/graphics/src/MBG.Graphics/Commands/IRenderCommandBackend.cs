@@ -15,6 +15,7 @@ namespace MBG.Graphics.Commands
 
         void Clear(float red, float green, float blue, float alpha);
         void SetViewport(int x, int y, int width, int height);
+        void SetUniform(int slot, IBufferBackend? buffer);
         void SetTexture(int slot, ITexture2DBackend? texture);
         void SetSampler(int slot, ISamplerBackend? sampler);
 

@@ -17,6 +17,7 @@ namespace MBG.Graphics.Commands
         private CommandStorage? _storage = new();
         private readonly Dictionary<ResourceLifetime, int> _resources = [];
         private readonly HashSet<int> _textureSlots = [];
+        private readonly HashSet<int> _uniformSlots = [];
         private bool _isInPass, _isFinished;
         private RenderPassDescription? _pass;
         private VertexLayout? _layout;
@@ -74,6 +75,7 @@ namespace MBG.Graphics.Commands
 
             _pass = description;
             _textureSlots.Clear();
+            _uniformSlots.Clear();
             _bindings = null;
             _pipeline = _vertices = _indices = -1;
             _isInPass = true;
@@ -125,6 +127,22 @@ namespace MBG.Graphics.Commands
             _indices = Track(buffer);
             _indexCount = buffer.ElementCount;
             _indexFormat = typeof(T) == typeof(ushort) ? IndexFormat.UInt16 : IndexFormat.UInt32;
+        }
+
+        public void SetUniformBuffer<T>(int slot, Buffer<T> buffer) where T : unmanaged
+        {
+            EnsurePass();
+            ArgumentNullException.ThrowIfNull(buffer);
+            ValidateSlot(slot);
+            if (buffer.Usage != BufferUsage.Uniform) throw new ArgumentException("A uniform buffer is required.");
+
+            int resource = buffer is null ? -1 : Track(buffer);
+
+            if (buffer is not null) _uniformSlots.EnsureCapacity(_uniformSlots.Count + 1);
+            _storage!.Add(new(CommandKind.Uniform) { Uniform = new(slot, resource) });
+
+            if (buffer is null) _uniformSlots.Remove(slot);
+            else _uniformSlots.Add(slot);
         }
 
         /// <summary>Binds a texture for subsequent draws; null clears the slot.</summary>
@@ -220,6 +238,12 @@ namespace MBG.Graphics.Commands
                 if (!_textureSlots.Contains(binding.Slot))
                     throw new InvalidOperationException($"Bind texture slot {binding.Slot} ('{binding.Name}') before drawing.");
             }
+            for (int i = 0; i < _bindings!.Uniforms.Count; i++)
+            {
+                var binding = _bindings.Uniforms[i];
+                if (!_uniformSlots.Contains(binding.Slot))
+                    throw new InvalidOperationException($"Bind uniform slot {binding.Slot} ('{binding.Name}') before drawing.");
+            }
 
             _storage!.Add(new(CommandKind.DrawIndexed)
             {
@@ -259,6 +283,7 @@ namespace MBG.Graphics.Commands
             _storage = null;
             _resources.Clear();
             _textureSlots.Clear();
+            _uniformSlots.Clear();
             _layout = null;
             _bindings = null;
             _pass = null;

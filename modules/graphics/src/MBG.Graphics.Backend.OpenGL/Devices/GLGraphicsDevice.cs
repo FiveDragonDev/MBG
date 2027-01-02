@@ -304,6 +304,14 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
 
         void IRenderCommandBackend.SetViewport(int x, int y, int width, int height) => GL.Viewport(x, y, width, height);
 
+        void IRenderCommandBackend.SetUniform(int slot, IBufferBackend? buffer)
+        {
+            // if ((uint)slot >= (uint)_maxUniformSlots)
+            //    throw new ArgumentOutOfRangeException(nameof(slot), "Uniform slot exceeds the device limit.");
+
+            BindUniform(slot, buffer is null ? 0 : ((GLBufferBackend)buffer).Handle);
+        }
+
         void IRenderCommandBackend.SetTexture(int slot, ITexture2DBackend? texture)
         {
             if ((uint)slot >= (uint)_maxTextureSlots)
@@ -508,6 +516,11 @@ namespace MBG.Graphics.Backend.OpenGL.Devices
             _passHasDepth = false;
             try { GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0); }
             finally { if (framebuffer != 0) GL.DeleteFramebuffer(framebuffer); }
+        }
+
+        private void BindUniform(int slot, int handle)
+        {
+            GL.BindBufferBase(BufferRangeTarget.UniformBuffer, slot, handle);
         }
 
         private void BindTexture(int slot, int handle)
