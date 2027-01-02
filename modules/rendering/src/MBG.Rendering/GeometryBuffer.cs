@@ -80,16 +80,6 @@ namespace MBG.Rendering
             _ebo.Update(Indices);
         }
 
-        /*public void Upload(CommandEncoder encoder)
-        {
-            ThrowIfDisposed();
-
-            _lastBase = (uint)_verticesCount;
-
-            encoder.UpdateBuffer(_vbo, Vertices);
-            encoder.UpdateBuffer(_ebo, Indices);
-        }*/
-
         public void EnsureCapacity(int vertices, int indices)
         {
             ThrowIfDisposed();

@@ -38,7 +38,7 @@ namespace MBG.Demo
 
         private static readonly QueryDescription _renderables = QueryDescription.Create()
             .WithAll<Position>()
-            .WithAll<Velocity>()
+            .WithAll<BoxCollider>()
             .Build();
 
         public bool IsOpen => _window is null || _window.IsOpen;
@@ -197,6 +197,7 @@ namespace MBG.Demo
             {
                 var entities = chunk.Entities;
                 var positions = chunk.Read<Position>();
+                var colliders = chunk.Read<BoxCollider>();
 
                 for (int i = 0; i < chunk.Count; i++)
                 {
@@ -204,7 +205,8 @@ namespace MBG.Demo
                     var previous = _previousPositions.TryGetValue(entities[i], out var prev) ? prev : current;
                     var interpolated = Vec2Fix32.Lerp(previous, current, alpha);
 
-                    _rectangle.Position = interpolated.ToSystemVector2();
+                    _rectangle.Position = (colliders[i].Box.Center + interpolated).ToSystemVector2();
+                    _rectangle.Size = colliders[i].Box.Size.ToSystemVector2();
 
                     _geometryBuffer.Reserve(4, 6);
                     var writer = _geometryBuffer.Writer;
@@ -268,11 +270,11 @@ namespace MBG.Demo
                     new Velocity(new(0, (Fixed32)(i * 0.25f + 0.5f))),
                     new RigidbodyTag());
 
-                world.Add(e, new CircleCollider(
-                    Circle.FromCenterRadius(Vec2Fix32.Zero, (Fixed32)0.1)));
+                world.Add(e, new BoxCollider(AABB2.FromCenterSize(Vec2Fix32.Zero, new((Fixed32)0.2))));
+                    // Circle.FromCenterRadius(Vec2Fix32.Zero, (Fixed32)0.1)));
             }
 
-            world.Create(new Position(), new BoxCollider(AABB2.FromCorners(new(-10, -2), new(10, -1))));
+            world.Create(new Position(new(0, (Fixed32)(-0.9))), new BoxCollider(AABB2.FromCenterSize(Vec2Fix32.Zero, new((Fixed32)1.5, (Fixed32)0.2))));
 
             using var host = hostBuilder.Build();
             host.Initialize();
